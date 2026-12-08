@@ -1,0 +1,145 @@
+\documentclass[12pt, a4paper]{report}
+
+% --- Cấu hình phông chữ tiếng Việt Unicode cho XeTeX / Tectonic ---
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\setsansfont{Arial}
+\setmonofont{Consolas}[Scale=0.90]
+
+\usepackage{fancyhdr}
+\usepackage{geometry}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{etoolbox}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{ragged2e}
+\usepackage{graphicx}
+\usepackage{amsmath, amssymb, amsfonts, mathtools, bm}
+\usepackage{enumitem, multirow, makecell, longtable, threeparttable, adjustbox}
+\usepackage{xcolor}
+\usepackage[titles]{tocloft}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{calc, arrows.meta, positioning, shapes.geometric, fit, backgrounds}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{acronym}
+\usepackage[bottom,perpage]{footmisc}
+\usepackage[fontsize=13pt]{scrextend}
+\usepackage{setspace}
+
+\renewcommand{\baselinestretch}{1.28}
+
+% --- Định dạng Mục lục & Tiêu đề chương chuẩn UIT ---
+\providecommand\phantomsection{}
+\renewcommand\cftchappresnum{{Chương }}
+\renewcommand\cftchapaftersnum{.}
+\newlength\mylen
+\settowidth\mylen{\bfseries\cftchappresnum\thechapter.\ \ \ }
+\addtolength\cftpartnumwidth{\mylen}
+\cftsetindents{chap}{0pt}{\mylen}
+
+\setlength\headheight{28pt}
+
+\titleformat{\chapter}[hang]{\normalfont\large\bfseries}{Chương \thechapter.}{12pt}{\centering\bfseries}
+\titlespacing{\chapter}{0in}{-18pt}{12pt}
+
+\titleformat{\section}{\normalfont\normalsize\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{1em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries\itshape}{\thesubsubsection}{1em}{}
+
+% --- Tài liệu tham khảo chuẩn IEEE (theo hướng dẫn Thư viện UIT) ---
+\usepackage[
+    backend=bibtex,
+    style=ieee,
+    sorting=none,
+    sortcites=true,
+    natbib=true,
+    maxbibnames=99
+]{biblatex}
+
+\DefineBibliographyStrings{english}{
+    andothers={và các cộng sự},
+    and={và},
+    pages={tr.},
+    in={trong}
+}
+\addbibresource{references.bib}
+
+\usepackage[
+    colorlinks=true,
+    pdfstartview=FitV,
+    linkcolor=black,
+    citecolor=blue!70!black,
+    urlcolor=blue!70!black,
+    breaklinks=true
+]{hyperref}
+
+\geometry{
+    a4paper,
+    left=1.38in,
+    right=0.79in,
+    top=1.18in,
+    bottom=1.38in
+}
+
+\captionsetup[figure]{name={Hình}, labelsep=period, font={small, stretch=1.15}}
+\captionsetup[table]{name={Bảng}, labelsep=period, font={small, stretch=1.15}}
+
+\renewcommand\chaptername{Chương}
+\renewcommand\appendixname{PHỤ LỤC}
+\renewcommand\contentsname{MỤC LỤC}
+\renewcommand\listtablename{DANH MỤC CÁC BẢNG}
+\renewcommand\listfigurename{DANH MỤC CÁC HÌNH ẢNH VÀ BIỂU ĐỒ}
+\renewcommand\bibname{TÀI LIỆU THAM KHẢO}
+
+\fancypagestyle{customfancy}
+{
+    \fancyhf{}
+    \fancyhead[L]{\parbox[t]{0.985\textwidth}{\RaggedRight\small\leftmark\strut}}
+    \fancyfoot[C]{\thepage}
+}
+\renewcommand{\headrulewidth}{1pt}
+\renewcommand{\footrulewidth}{1pt}
+
+\makeatletter
+\renewcommand{\chaptermark}[1]{\markboth{\scshape\MakeLowercase{%
+  \ifnum\c@secnumdepth > \m@ne \@chapapp\ \thechapter.\ \fi #1}}{}}
+\renewcommand{\sectionmark}[1]{\markboth{\scshape\MakeLowercase{%
+  \ifnum\c@secnumdepth > \m@ne \thesection.\ \fi #1}}{}}
+\makeatother
+
+\usepackage{uit-thesis}
+\input{misc/metrics_placeholders.tex}
+
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{3}
+
+\begin{document}
+
+\input{misc/cover.tex}
+
+% --- Nội dung 5 chương chính thức (Mục tiêu dài hơi 45–55 trang) ---
+\input{chapters/chapter1_tong_quan.tex}
+\input{chapters/chapter2_co_so_ly_thuyet.tex}
+\input{chapters/chapter3_du_lieu_yelpchi.tex}
+\input{chapters/chapter4_thuc_nghiem.tex}
+\input{chapters/chapter5_ket_luan.tex}
+
+% --- Tài liệu tham khảo ---
+\begingroup
+\setlength{\emergencystretch}{8em}
+\setlength{\bibitemsep}{2pt}
+\renewcommand*{\bibfont}{\small\linespread{1.15}\selectfont}
+\begin{justifying}
+    \printbibliography[title=TÀI LIỆU THAM KHẢO]
+\end{justifying}
+\endgroup
+\addcontentsline{toc}{chapter}{Tài liệu tham khảo}
+
+\end{document}

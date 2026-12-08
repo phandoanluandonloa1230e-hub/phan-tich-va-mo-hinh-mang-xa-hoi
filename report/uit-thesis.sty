@@ -1,0 +1,96 @@
+\RequirePackage{setspace}
+
+\brokenpenalty=10000
+
+\def\university#1{\gdef\@university{#1}}
+\def\collegeordept#1{\gdef\@collegeordept{#1}}
+\def\faculty#1{\gdef\@faculty{#1}}
+\def\coursename#1{\gdef\@coursename{#1}}
+\def\thesistitle#1{\gdef\@thesistitle{#1}}
+\def\authorgroup#1{\gdef\@authorgroup{#1}}
+\def\supervisor#1{\gdef\@supervisor{#1}}
+\def\degreedate#1{\gdef\@degreedate{#1}}
+
+\newif\iffigurespage
+\newif\iftablespage
+\figurespagetrue
+\tablespagetrue
+
+\def\coverpageuit{
+    \pagenumbering{roman}
+    \thispagestyle{empty}
+    \begin{tikzpicture}[remember picture, overlay]
+        \draw[line width=1.2pt] ($(current page.north west) + (2.8cm,-2.0cm)$) rectangle ($(current page.south east) + (-1.8cm,2.0cm)$);
+        \draw[line width=0.4pt] ($(current page.north west) + (2.92cm,-2.12cm)$) rectangle ($(current page.south east) + (-1.92cm,2.12cm)$);
+    \end{tikzpicture}
+    \vspace*{-1ex}
+    \begin{center}
+        {\textbf{\@university}\par}
+        {\textbf{\@collegeordept}\par}
+        {\@faculty\par}
+        \vspace*{3ex}
+        \includegraphics[width=2.6cm]{misc/uit_logo.pdf}\par
+        \vspace*{3ex}
+        {\large\textbf{\@thesistitle}\par}
+        \vspace*{1ex}
+        {\normalsize\@coursename\par}
+        \vspace*{4ex}
+        {\Large\bfseries\setstretch{1.35}\@title\par}
+        \vspace*{5ex}
+        \begin{minipage}{0.86\textwidth}
+            \normalsize
+            \textbf{GIẢNG VIÊN HƯỚNG DẪN:}\par
+            \vspace{0.5ex}
+            \@supervisor\par
+            \vspace{2.5ex}
+            \textbf{NHÓM HỌC VIÊN THỰC HIỆN:}\par
+            \vspace{0.5ex}
+            \@authorgroup
+        \end{minipage}
+        \vfill
+        {\textbf{\@degreedate}\par}
+    \end{center}
+    \newpage
+}
+
+\def\afterpreface{
+    \pagestyle{plain}
+
+    \newpage
+    \phantomsection
+    \addcontentsline{toc}{chapter}{Phân công nhiệm vụ nhóm}
+    \input{misc/teamwork}
+
+    \newpage
+    \phantomsection
+    \addcontentsline{toc}{chapter}{Tóm tắt báo cáo}
+    \input{misc/abstraction}
+
+    \newpage
+    \phantomsection
+    \addcontentsline{toc}{chapter}{Danh mục từ viết tắt}
+    \input{misc/abbreviation}
+
+    \newpage
+    \phantomsection
+    \addcontentsline{toc}{chapter}{Mục lục}
+    \tableofcontents
+
+    \newpage
+    \phantomsection
+    \addcontentsline{toc}{chapter}{Danh mục các bảng}
+    \iftablespage
+        \listoftables
+    \fi
+
+    \newpage
+    \phantomsection
+    \addcontentsline{toc}{chapter}{Danh mục các hình ảnh và biểu đồ}
+    \iffigurespage
+        \listoffigures
+    \fi
+
+    \cleardoublepage
+    \pagenumbering{arabic}
+    \pagestyle{customfancy}
+}
