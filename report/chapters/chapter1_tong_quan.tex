@@ -1,0 +1,86 @@
+\chapter{Tổng quan}
+\label{chap:tong_quan}
+
+\section{Lý do chọn đề tài}
+\label{sec:ly_do_chon_de_tai}
+
+Trong bối cảnh kinh tế số phát triển mạnh mẽ, các nền tảng thương mại điện tử và mạng xã hội đánh giá dịch vụ như Yelp, Amazon, TripAdvisor hay Google Business Reviews đã trở thành kênh tham chiếu thông tin không thể thiếu đối với người tiêu dùng. Trước khi lựa chọn một nhà hàng, đặt phòng khách sạn hay mua sắm một sản phẩm trực tuyến, phần lớn người dùng đều dựa vào điểm xếp hạng trung bình cùng nội dung nhận xét từ những khách hàng đi trước. Theo các thống kê thực nghiệm được tổng hợp bởi Broadwater \cite{broadwater2023gnn}, hơn $90\%$ người tiêu dùng trưởng thành tại Hoa Kỳ tin tưởng và tham khảo trực tiếp các bài đánh giá trực tuyến trong quá trình ra quyết định mua hàng.
+
+Tuy nhiên, chính tác động thương mại trực tiếp của uy tín trực tuyến đã làm nảy sinh một thị trường ngầm chuyên sản xuất các bài đánh giá giả mạo, còn được gọi là hiện tượng \emph{gian lận đánh giá} (\emph{opinion spam}) \cite{rayana2015collective}. Các đối tượng gian lận thường sử dụng mạng lưới tài khoản ảo hoặc đội ngũ viết đánh giá thuê nhằm hai mục đích đối lập: nâng khống điểm số một cách bất hợp pháp cho cơ sở kinh doanh của mình (\emph{hype}) hoặc đồng loạt đánh giá tiêu cực nhằm hạ bệ uy tín đối thủ cạnh tranh (\emph{defame}). Các nghiên cứu định lượng chỉ ra rằng tỷ lệ bài đánh giá không trung thực trên các nền tảng lớn chiếm khoảng $20\%$ đến $30\%$ tổng lượng bài đăng và có xu hướng ngày càng tinh vi hơn \cite{rayana2015collective, broadwater2023gnn}. Nếu không có cơ chế phát hiện và kiểm soát hiệu quả, hiện tượng này không chỉ gây thiệt hại tài chính cho người tiêu dùng và các doanh nghiệp làm ăn chân chính, mà còn làm xói mòn nền tảng niềm tin của toàn bộ hệ sinh thái mạng xã hội.
+
+Từ góc độ khoa học máy tính và phân tích mạng xã hội, bài toán phát hiện bài đánh giá và tài khoản bất thường hội tụ nhiều thách thức học thuật đặc thù mà các phương pháp truyền thống khó giải quyết triệt để:
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt, topsep=4pt]
+    \item \textbf{Giới hạn của việc kiểm định thủ công và phân tích văn bản đơn lẻ:} Khác với thư rác điện tử (\emph{email spam}) vốn dễ nhận diện qua các mẫu câu quảng cáo lặp lại, bài đánh giá giả mạo thường được soạn thảo tự nhiên để mô phỏng trải nghiệm thật. Các thí nghiệm thực tế cho thấy con người khi chỉ đọc nội dung văn bản bài đánh giá chỉ đạt độ chính xác phân biệt nhỉnh hơn một chút so với đoán ngẫu nhiên \cite{rayana2015collective}.
+    \item \textbf{Sự thiếu hụt thông tin cấu trúc ở các mô hình học máy trên dữ liệu bảng:} Các thuật toán phân loại cổ điển (như hồi quy logistic, cây quyết định hay mạng nơ-ron truyền thẳng đa tầng) biểu diễn mỗi bài đánh giá như một hàng độc lập trong bảng dữ liệu. Cách tiếp cận này mặc nhiên giả định các mẫu dữ liệu phân bố độc lập với nhau, do đó bỏ qua hoàn toàn các mối phụ thuộc quan hệ ẩn (\emph{implicit relationships}) -- chẳng hạn như việc nhiều bài đánh giá cực đoan cùng được đăng bởi một nhóm tài khoản trong cùng khoảng thời gian ngắn nhắm vào cùng một cơ sở kinh doanh \cite{broadwater2023gnn, marzullo2024gml}.
+    \item \textbf{Thách thức kép giữa mất cân bằng lớp và hành vi ngụy trang:} Trong dữ liệu mạng xã hội thực tế, các bài đánh giá gian lận luôn chiếm tỷ lệ thiểu số so với hàng chục nghìn đánh giá hợp lệ. Nghiêm trọng hơn, những kẻ gian lận chuyên nghiệp thường chủ động \emph{ngụy trang hành vi} bằng cách đan xen các bài đánh giá bình thường cho các cơ sở nổi tiếng nhằm hòa lẫn vào cộng đồng người dùng thật và vô hiệu hóa các bộ lọc quy tắc cố định \cite{rayana2015collective, wu2022gnn}.
+\end{enumerate}
+
+Xuất phát từ nhu cầu thực tiễn cấp thiết cùng giá trị học thuật sâu sắc nêu trên, nhóm lựa chọn đề tài số~13: \emph{``Ứng dụng Mạng nơ-ron đồ thị trong phát hiện bài đánh giá và tài khoản bất thường trên mạng xã hội''} làm bài tập lớn kết thúc môn học \emph{Phân tích và Mô hình hóa Mạng xã hội}. Đề tài không chỉ giúp nhóm củng cố toàn diện kiến thức nền tảng về lý thuyết đồ thị, các đặc trưng tô-pô mạng xã hội và quá trình tiến hóa từ khung Truyền thông điệp -- Tổng hợp lân cận sang Mạng chú ý đồ thị (\texttt{GAT}, \texttt{GATv2}), mà còn rèn luyện tư duy thiết kế quy trình thực nghiệm chuẩn mực trên một bộ dữ liệu quy mô lớn và nhiều nhiễu thực tế là \texttt{YelpChi}. Để đặt nền móng cho toàn bộ bài tập lớn, mục tiếp theo sẽ làm rõ bản chất bài toán phát hiện bất thường dưới góc nhìn đồ thị mạng xã hội.
+
+\section[Tổng quan bài toán phát hiện bất thường trên đồ thị]{Tổng quan bài toán phát hiện bất thường trên đồ thị mạng xã hội}
+\label{sec:tong_quan_bai_toan}
+
+\subsection{Từ dữ liệu phi cấu trúc dạng lưới/chuỗi sang dữ liệu dạng đồ thị}
+Trong phần lớn lịch sử phát triển của học sâu hiện đại, các kiến trúc mạng nơ-ron nổi bật nhất được thiết kế dành riêng cho dữ liệu nằm trong không gian Euclid có cấu trúc đều đặn. Cụ thể, Mạng nơ-ron tích chập (CNN) hoạt động trên dữ liệu ảnh dạng lưới hai chiều cố định -- nơi mỗi điểm ảnh luôn có đúng các điểm ảnh lân cận ở phía trên, dưới, trái và phải; trong khi Mạng nơ-ron hồi quy (RNN) hay Transformer xử lý dữ liệu văn bản, âm thanh dưới dạng chuỗi một chiều có thứ tự tuyến tính rõ ràng \cite{wu2022gnn, marzullo2024gml}.
+
+Trái ngược hoàn toàn với ảnh hay văn bản, dữ liệu phát sinh từ mạng xã hội, hệ thống giao dịch tài chính, mạng lưới trích dẫn học thuật hay hệ thống đánh giá trực tuyến có bản chất phi Euclid. Mỗi thực thể có thể liên kết với số lượng láng giềng hoàn toàn khác nhau, không tồn tại khái niệm thứ tự tuyến tính cố định giữa các đỉnh, cũng không có hệ tọa độ không gian tuyệt đối để trượt một cửa sổ tích chập thông thường \cite{wu2022gnn}. Việc biểu diễn các hệ thống tương tác này dưới dạng \emph{đồ thị} (\emph{graph}) cho phép nắm bắt tường minh cả hai nguồn tín hiệu: thuộc tính nội tại của từng thực thể (biểu diễn trên nút) và cấu trúc tương tác xã hội (biểu diễn trên cạnh).
+
+\subsection{Ba câu hỏi thiết kế khi ứng dụng Mạng nơ-ron đồ thị}
+Một bài học phương pháp luận quan trọng khi áp dụng Mạng nơ-ron đồ thị (GNN) vào một bài toán thực tế là không coi đồ thị như một hộp đen có sẵn, mà phải trả lời tường minh ba câu hỏi thiết kế cốt lõi trước khi tiến hành cài đặt: \emph{Nút là gì?}, \emph{Cạnh là gì?} và \emph{Cơ chế lan truyền thông điệp của GNN giúp ích gì cho bài toán?}
+
+Đối với bài toán phát hiện bài đánh giá bất thường trên mạng xã hội đánh giá (cụ thể là nền tảng Yelp), ba câu hỏi trên được định hình như sau:
+\begin{itemize}[leftmargin=1.8em, itemsep=3pt, topsep=4pt]
+    \item \textbf{Định nghĩa nút ($\mathcal{V}$):} Mỗi nút $v_i \in \mathcal{V}$ đại diện cho một bài đánh giá cụ thể. Gắn với mỗi nút là một véc-tơ đặc trưng $\mathbf{x}_i \in \mathbb{R}^{F}$ tổng hợp các dấu vết hành vi (như tần suất đăng bài, độ lệch điểm sao, tính bùng nổ thời gian) và dấu vết ngôn ngữ (như độ dài văn bản, tỷ lệ từ viết hoa, tỷ lệ câu cảm thán), cùng một nhãn nhị phân $y_i \in \{0, 1\}$ phân biệt bài đánh giá bình thường ($y_i = 0$) và bài đánh giá gian lận ($y_i = 1$) \cite{rayana2015collective, broadwater2023gnn}.
+    \item \textbf{Định nghĩa cạnh ($\mathcal{E}$):} Hai bài đánh giá $v_i$ và $v_j$ được nối với nhau bởi một cạnh vô hướng $(v_i, v_j) \in \mathcal{E}$ khi chúng chia sẻ mối liên hệ ngữ cảnh quan trọng như được viết bởi cùng một tài khoản người dùng, cùng đánh giá một cơ sở kinh doanh trong cùng khoảng thời gian, hoặc cùng chấm một mức điểm sao tại cùng cơ sở \cite{broadwater2023gnn, liu2021pcgnn}. Cách xây dựng chi tiết ba tập cạnh thành phần và phép hợp nhất thành đồ thị đồng nhất sẽ được phân tích sâu kèm minh họa trực quan ở Chương~\ref{chap:du_lieu_yelpchi}.
+    \item \textbf{Vai trò của cơ chế truyền thông điệp GNN:} Khi một bài đánh giá gian lận được ngụy trang khéo léo về mặt văn bản, bản thân véc-tơ đặc trưng $\mathbf{x}_i$ của nó có thể trông rất giống một bài đánh giá bình thường. Tuy nhiên, thông qua cơ chế truyền thông điệp qua nhiều tầng GNN, nút $v_i$ sẽ tổng hợp thêm ngữ cảnh từ các bài đánh giá lân cận cùng tác giả hoặc cùng đợt tấn công thời gian. Nói cách khác, những nút mang tín hiệu gian lận rõ ràng hơn trong vùng lân cận sẽ ``truyền bằng chứng'' hỗ trợ phân loại các nút khó hơn. Đặc biệt, khi thay phép tổng hợp trung bình đều bằng \emph{cơ chế chú ý đồ thị} trong \texttt{GAT} \cite{velickovic2018gat} và \texttt{GATv2} \cite{brody2022gatv2}, mô hình có khả năng tự động học trọng số $\alpha_{ij}$ để ưu tiên các láng giềng mang thông tin phân biệt cao và giảm thiểu nhiễu từ những cạnh ngụy trang dị lớp.
+\end{itemize}
+
+\subsection{Hình thức hóa bài toán phân loại nút bán giám sát}
+Tổng hợp các thành phần trên, bài toán được phát biểu chính thức dưới dạng \emph{phân loại nút nhị phân bán giám sát trên đồ thị} (\emph{semi-supervised binary node classification}) \cite{marzullo2024gml, broadwater2023gnn}. Cho trước đồ thị có thuộc tính $\mathcal{G} = (\mathcal{V}, \mathcal{E}, \mathbf{X})$ với $|\mathcal{V}| = N$ nút, ma trận kề $\mathbf{A} \in \{0, 1\}^{N \times N}$ và ma trận đặc trưng $\mathbf{X} \in \mathbb{R}^{N \times F}$. Tập nút $\mathcal{V}$ được phân hoạch tách biệt thành ba tập con: tập huấn luyện $\mathcal{V}_{\text{train}}$ (có nhãn $y_i$ dùng để cập nhật tham số), tập kiểm định $\mathcal{V}_{\text{val}}$ (dùng để chọn siêu tham số, lưu trọng số tốt nhất và tối ưu ngưỡng phân loại) và tập kiểm tra $\mathcal{V}_{\text{test}}$ (hoàn toàn ẩn nhãn trong quá trình huấn luyện).
+
+Mục tiêu của quá trình học là tìm bộ tham số tối ưu $\theta^*$ cho mô hình Mạng nơ-ron đồ thị $f_{\theta}: (\mathbf{A}, \mathbf{X}) \to [0, 1]^{N}$ bằng cách cực tiểu hóa hàm mất mát phân loại trên $\mathcal{V}_{\text{train}}$, sao cho xác suất dự đoán $\hat{p}_i = f_{\theta^*}(v_i)$ phân tách hiệu quả giữa lớp bình thường và lớp gian lận trên $\mathcal{V}_{\text{test}}$. Một điểm đặc trưng quan trọng của học bán giám sát trên đồ thị (còn gọi là thiết lập \emph{transductive}) là mặc dù hàm mất mát chỉ được tính trên các nút thuộc $\mathcal{V}_{\text{train}}$, quá trình lan truyền thuận vẫn sử dụng cấu trúc kết nối của toàn bộ đồ thị (hoặc đồ thị con lân cận được lấy mẫu) để các nút huấn luyện nhận đầy đủ ngữ cảnh lân cận \cite{broadwater2023gnn}.
+
+\section{Mục tiêu, phạm vi thực hiện và bố cục báo cáo}
+\label{sec:muc_tieu_bo_cuc}
+
+\subsection{Mục tiêu và phạm vi thực hiện}
+Nhằm đảm bảo sự cân bằng giữa chiều sâu lý thuyết và tính chặt chẽ của thực nghiệm trong khuôn khổ bài tập lớn môn học, nhóm xác định bốn mục tiêu trọng tâm:
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt, topsep=4pt]
+    \item \textbf{Xây dựng nền tảng lý thuyết hệ thống và có tính kế thừa:} Trình bày rõ mạch tích lũy kiến thức từ khái niệm đồ thị và các đặc trưng mạng xã hội, bài toán học biểu diễn nút, yêu cầu bất biến hoán vị, khung truyền thông điệp -- tổng hợp lân cận (\emph{Message Passing \& Aggregation}), cho tới sự phát triển từ cơ chế chú ý tĩnh (\texttt{GAT}) sang cơ chế chú ý động (\texttt{GATv2}).
+    \item \textbf{Làm chủ bản chất dữ liệu đầu vào \texttt{YelpChi}:} Tìm hiểu lịch sử hình thành bộ dữ liệu, giải thích đầy đủ quy trình trích xuất và chuẩn hóa $32$ đặc trưng mà các tác giả tiền nhiệm đã thực hiện \cite{rayana2015collective}, đồng thời tự viết mã phân tích khám phá toàn diện cấu trúc tô-pô đồ thị và phân bố thuộc tính trên tệp \texttt{YelpChi.mat}.
+    \item \textbf{Hiện thực và đánh giá khách quan giữa \texttt{GAT} và \texttt{GATv2}:} Thiết kế quy trình huấn luyện sử dụng lấy mẫu láng giềng theo lô nhỏ (\texttt{NeighborLoader}) kết hợp chiến lược tối ưu ngưỡng quyết định (\emph{Threshold Moving}) duy nhất trên tập kiểm định để tránh rò rỉ dữ liệu, đánh giá trên bốn thước đo chuyên biệt cho dữ liệu mất cân bằng (\texttt{ROC-AUC}, \texttt{PR-AUC}, \texttt{Macro-F1} và \texttt{GMean}).
+    \item \textbf{Định hướng mở rộng có cơ sở khoa học:} Phân tích thẳng thắn các hạn chế của việc mô hình hóa bằng đồ thị đồng nhất trước hiện tượng ngụy trang quan hệ, từ đó đề xuất lộ trình nâng cấp sang kiến trúc đa quan hệ có chọn lọc láng giềng như \texttt{PC-GNN} \cite{liu2021pcgnn}.
+\end{enumerate}
+
+Về phạm vi thực hiện, bài tập lớn tập trung nghiên cứu và thực nghiệm trên bộ dữ liệu chuẩn hóa \texttt{YelpChi.mat} (gồm $45.954$ bài đánh giá và $3.846.979$ cạnh vô hướng trên đồ thị đồng nhất hợp nhất). Trong phạm vi bài tập lớn này, nhóm tập trung xây dựng đối sánh thực nghiệm sâu sắc giữa hai biến thể chú ý cốt lõi là \texttt{GAT} và \texttt{GATv2} nhằm làm rõ sự khác biệt giữa cơ chế chú ý tĩnh và chú ý động, đồng thời giữ thiết kế mở cho hướng mở rộng sang kiến trúc đa quan hệ \texttt{PC-GNN} mà không làm thay đổi cấu trúc đánh giá.
+
+\subsection{Bố cục của báo cáo}
+Ngoài phần mở đầu và danh mục tài liệu tham khảo, nội dung chính của báo cáo được tổ chức thành năm chương theo tiến trình từ tổng quan, lý thuyết nền tảng, phân tích dữ liệu đến hiện thực thực nghiệm và tổng kết:
+\begin{itemize}[leftmargin=1.8em, itemsep=2pt, topsep=4pt]
+    \item \textbf{Chương~1 -- Tổng quan:} Trình bày lý do chọn đề tài, tổng quan bài toán phát hiện bài đánh giá bất thường dưới góc nhìn đồ thị mạng xã hội, mục tiêu, phạm vi và bố cục báo cáo.
+    \item \textbf{Chương~2 -- Cơ sở lý thuyết:} Hệ thống hóa quá trình tích lũy kiến thức từ lý thuyết đồ thị, các đặc trưng mạng xã hội, học biểu diễn nút, tính bất biến/đẳng biến hoán vị, khung truyền thông điệp và tổng hợp lân cận, hiện tượng quá làm mịn, kiến trúc \texttt{GAT} và \texttt{GATv2}, cho tới xử lý mất cân bằng lớp, chiến lược phân ngưỡng quyết định và hệ thống bốn độ đo đánh giá chuyên biệt.
+    \item \textbf{Chương~3 -- Giới thiệu về bộ dữ liệu \texttt{YelpChi}:} Trình bày lịch sử hình thành bộ dữ liệu, phân tích chi tiết phương pháp tiền xử lý và ý nghĩa $32$ đặc trưng của các tác giả tiền nhiệm \cite{rayana2015collective}, mô hình hóa đồ thị đồng nhất và không đồng nhất, kết hợp phân tích khám phá cấu trúc tô-pô, hiện tượng ngụy trang quan hệ và phân bố đặc trưng thực tế từ \texttt{YelpChi.mat}.
+    \item \textbf{Chương~4 -- Hiện thực và Đánh giá thực nghiệm:} Mô tả lưu đồ quy trình thực nghiệm, thiết kế kiến trúc lan truyền biểu diễn và siêu tham số bằng PyTorch Geometric, cùng kết quả đối sánh định lượng và thảo luận chuyên sâu giữa \texttt{GAT} và \texttt{GATv2}.
+    \item \textbf{Chương~5 -- Kết luận và Hướng phát triển:} Tổng kết những kiến thức và kết quả đã đạt được, đánh giá khách quan ưu điểm cũng như hạn chế còn tồn tại, và đề xuất các hướng nghiên cứu mở rộng trong tương lai.
+\end{itemize}
+
+Bảng~\ref{tab:report_roadmap} tóm tắt lộ trình trọng tâm và đầu ra chính của năm chương xuyên suốt bài tập lớn.
+
+\begin{table}[H]
+\centering
+\caption{Tóm tắt lộ trình nghiên cứu, trọng tâm học thuật và kết quả đầu ra của năm chương}
+\label{tab:report_roadmap}
+\renewcommand{\arraystretch}{1.08}
+\scriptsize
+\begin{tabularx}{\textwidth}{c >{\RaggedRight\arraybackslash}p{3.6cm} >{\RaggedRight\arraybackslash}X}
+\toprule
+\textbf{Chương} & \textbf{Trọng tâm học thuật} & \textbf{Đầu ra và bằng chứng chính} \\
+\midrule
+\textbf{1} & Đặt vấn đề và hình thức hóa & Ba câu hỏi thiết kế GNN; bài toán phân loại nút bán giám sát. \\
+\textbf{2} & Cơ sở lý thuyết GNN & Đẳng biến hoán vị, truyền thông điệp, \texttt{GAT}/\texttt{GATv2}, xử lý mất cân bằng. \\
+\textbf{3} & Phân tích dữ liệu \texttt{YelpChi} & Từ điển $32$ đặc trưng; đo đạc $\text{IR} = 5{,}882$ và ngụy trang $81{,}62\%$. \\
+\textbf{4} & Hiện thực và Thực nghiệm & So sánh \texttt{GAT} vs. \texttt{GATv2} ($6.914$ tham số); tối ưu ngưỡng $\tau^*$. \\
+\textbf{5} & Tổng kết và Mở rộng & Đánh giá ưu -- nhược điểm; lộ trình \texttt{PC-GNN} và giải thích chú ý. \\
+\bottomrule
+\end{tabularx}
+\end{table}
