@@ -1,0 +1,616 @@
+\chapter{Cơ sở lý thuyết}
+\label{chap:co_so_ly_thuyet}
+
+Để giải quyết hiệu quả bài toán phát hiện bài đánh giá và tài khoản bất thường trên mạng xã hội, cần có một lộ trình lý thuyết chặt chẽ đi từ cấu trúc toán học của đồ thị tới các kiến trúc học sâu hiện đại. Chương này trình bày hệ thống kiến thức theo trình tự tích lũy từng bước: bắt đầu từ biểu diễn đồ thị và các đặc trưng mạng xã hội (Mục~\ref{sec:ly_thuyet_do_thi}), chuyển sang tư duy học biểu diễn nút và yêu cầu bất biến hoán vị giải thích vì sao các mạng nơ-ron truyền thống thất bại trên đồ thị (Mục~\ref{sec:node_embedding_perm}), giải phẫu khung Truyền thông điệp -- Tổng hợp lân cận cùng hiện tượng quá làm mịn biểu diễn (Mục~\ref{sec:gnn_message_passing}), phân tích sâu cơ chế chú ý tĩnh \texttt{GAT} (Mục~\ref{sec:gat}) và chú ý động \texttt{GATv2} (Mục~\ref{sec:gatv2}), cuối cùng là cơ sở xử lý mất cân bằng lớp, lấy mẫu láng giềng, tối ưu ngưỡng quyết định và hệ thống bốn độ đo đánh giá chuyên biệt (Mục~\ref{sec:imbalance_threshold}).
+
+\section{Lý thuyết đồ thị và các đặc trưng mạng xã hội}
+\label{sec:ly_thuyet_do_thi}
+
+\subsection{Định nghĩa hình thức và biểu diễn ma trận của đồ thị}
+Trong toán học rời rạc và khoa học mạng, một \emph{đồ thị} (\emph{graph}) là một cấu trúc dữ liệu trừu tượng dùng để mô hình hóa các thực thể cùng mối quan hệ tương tác giữa chúng \cite{marzullo2024gml, wu2022gnn}. Một đồ thị có thuộc tính nút được ký hiệu là bộ ba $\mathcal{G} = (\mathcal{V}, \mathcal{E}, \mathbf{X})$, bao gồm:
+\begin{itemize}[leftmargin=1.8em, itemsep=2pt, topsep=4pt]
+    \item $\mathcal{V} = \{v_1, v_2, \dots, v_N\}$ là tập hữu hạn gồm $N = |\mathcal{V}|$ \emph{đỉnh} hoặc \emph{nút} (\emph{nodes/vertices}), đại diện cho các đối tượng trong hệ thống (như người dùng, bài đánh giá hay cơ sở kinh doanh).
+    \item $\mathcal{E} \subseteq \mathcal{V} \times \mathcal{V}$ là tập gồm $M = |\mathcal{E}|$ \emph{cạnh} (\emph{edges}), trong đó mỗi cạnh $e = (v_i, v_j) \in \mathcal{E}$ biểu thị một mối liên hệ giữa hai nút $v_i$ và $v_j$.
+    \item $\mathbf{X} \in \mathbb{R}^{N \times F}$ là \emph{ma trận đặc trưng nút} (\emph{node feature matrix}), với hàng thứ $i$ là véc-tơ $\mathbf{x}_i \in \mathbb{R}^{F}$ chứa $F$ thuộc tính định lượng mô tả nút $v_i$.
+\end{itemize}
+
+Để các thuật toán đại số tuyến tính và học sâu có thể tính toán trực tiếp trên đồ thị, tập cạnh $\mathcal{E}$ được biểu diễn thông qua \emph{ma trận kề} (\emph{adjacency matrix}) $\mathbf{A} \in \{0, 1\}^{N \times N}$, với phần tử $A_{ij} = 1$ nếu tồn tại cạnh nối giữa $v_i$ và $v_j$, và $A_{ij} = 0$ trong trường hợp ngược lại. Với mỗi nút $v_i \in \mathcal{V}$, \emph{tập láng giềng bậc một} (\emph{1-hop neighborhood}) được định nghĩa là $\mathcal{N}(v_i) = \{v_j \in \mathcal{V} \mid A_{ij} = 1\}$, còn \emph{bậc của nút} (\emph{node degree}) là số lượng liên kết trực tiếp gắn với nút đó: $d_i = |\mathcal{N}(v_i)| = \sum_{j=1}^{N} A_{ij}$. Ma trận đường chéo chứa bậc của tất cả các nút được gọi là \emph{ma trận bậc} $\mathbf{D} = \operatorname{diag}(d_1, d_2, \dots, d_N)$. Trong thực hành trên các mạng xã hội lớn có hàng chục nghìn nút nhưng phần lớn cặp nút không nối với nhau, việc lưu trữ ma trận $\mathbf{A}$ dạng đặc ($N \times N$) gây lãng phí bộ nhớ nghiêm trọng; do đó các thư viện như SciPy và PyTorch Geometric lưu trữ đồ thị dưới dạng ma trận thưa nén theo hàng (\texttt{CSR}) hoặc danh sách cặp chỉ số cạnh (\texttt{edge\_index}) \cite{broadwater2023gnn}.
+
+\subsection{Phân loại đồ thị và các nhóm bài toán học trên đồ thị}
+Tùy thuộc vào bản chất tương tác của miền ứng dụng, đồ thị được phân thành các dạng cơ bản sau \cite{marzullo2024gml, wu2022gnn}:
+\begin{itemize}[leftmargin=1.8em, itemsep=2pt, topsep=4pt]
+    \item \textbf{Đồ thị vô hướng và đồ thị có hướng:} Trong đồ thị vô hướng, mối liên hệ mang tính đối xứng, tức $(v_i, v_j) \equiv (v_j, v_i)$ và ma trận kề $\mathbf{A}$ là ma trận đối xứng ($\mathbf{A} = \mathbf{A}^\top$), ví dụ mạng bạn bè hoặc mạng đồng đánh giá trên nền tảng trực tuyến. Trong đồ thị có hướng, cạnh $(v_i, v_j)$ mang chiều xác định từ $v_i$ đến $v_j$ (như quan hệ theo dõi trên mạng xã hội hoặc mạng trích dẫn bài báo khoa học) \cite{nguyen2025gnn}.
+    \item \textbf{Đồ thị hai phía (\emph{Bipartite Graph}):} Tập nút được phân hoạch thành hai tập rời rạc $\mathcal{V} = \mathcal{U} \cup \mathcal{P}$ sao cho mọi cạnh chỉ nối một nút thuộc $\mathcal{U}$ với một nút thuộc $\mathcal{P}$, tiêu biểu là mạng tương tác Người dùng -- Sản phẩm trong các hệ thống gợi ý hoặc mạng tác giả -- bài báo \cite{nguyen2025gnn}.
+    \item \textbf{Đồ thị đồng nhất và đồ thị đa quan hệ/dị thể (\emph{Homogeneous vs. Multi-relational / Heterogeneous Graph}):} Đồ thị đồng nhất chỉ có một loại nút và một loại cạnh duy nhất. Ngược lại, đồ thị dị thể $\mathcal{G} = (\mathcal{V}, \mathcal{E}, \mathcal{R}, \mathcal{T})$ cho phép tồn tại nhiều loại nút ($\mathcal{T}$) và nhiều loại quan hệ ($\mathcal{R}$), mỗi cạnh mang dạng bộ ba $(v_i, r, v_j)$ với $r \in \mathcal{R}$ (ví dụ đồ thị tri thức y sinh hay đồ thị học thuật gồm tác giả, bài báo, hội nghị) \cite{nguyen2025gnn, wu2022gnn}. Trong nhiều bài toán phát hiện bất thường, một mạng đa quan hệ cũng có thể được chiếu hoặc hợp nhất thành một đồ thị đồng nhất duy nhất để huấn luyện các kiến trúc GNN tiêu chuẩn \cite{broadwater2023gnn}.
+\end{itemize}
+
+Tương ứng với đối tượng cần dự đoán, các bài toán học máy trên đồ thị được phân thành bốn cấp độ chính \cite{marzullo2024gml, wu2022gnn}: (i) \emph{cấp nút} (\emph{node-level}) nhằm dự đoán nhãn hoặc giá trị cho từng nút riêng lẻ -- đây chính là cấp độ của bài toán phát hiện bài đánh giá gian lận trong bài tập lớn này; (ii) \emph{cấp cạnh} (\emph{edge-level / link prediction}) nhằm dự đoán sự tồn tại hoặc trọng số của liên kết giữa hai nút; (iii) \emph{cấp cộng đồng/đồ thị con} (\emph{subgraph-level}) nhằm phát hiện cụm tài khoản câu kết hoặc dự đoán tính chất một vùng mạng; và (iv) \emph{cấp toàn đồ thị} (\emph{graph-level}) nhằm phân loại cả một cấu trúc đồ thị hoàn chỉnh (thường gặp trong hóa tin học để dự đoán tính chất phân tử).
+
+\subsection{Hệ thống đặc trưng cấu trúc của đồ thị mạng xã hội}
+Trước khi áp dụng Mạng nơ-ron đồ thị, việc định lượng các đặc trưng tô-pô của mạng xã hội giúp đánh giá khả năng lan truyền thông tin và nhận diện các rào cản tiềm ẩn của dữ liệu \cite{broadwater2023gnn, marzullo2024gml}. Năm đặc trưng cấu trúc cốt lõi được sử dụng xuyên suốt báo cáo này gồm:
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt, topsep=4pt]
+    \item \textbf{Bậc trung bình và phân phối bậc nút:} Với đồ thị vô hướng đơn gồm $N$ nút và $M$ cạnh, mỗi cạnh đóng góp $1$ đơn vị bậc cho hai đầu mút, do đó bậc trung bình được tính bằng:
+    \begin{equation}
+        \langle k \rangle = \frac{1}{N} \sum_{i=1}^{N} d_i = \frac{2M}{N}.
+        \label{eq:avg_degree}
+    \end{equation}
+    Phân phối bậc $P(k)$ trên mạng xã hội thường mang dạng đuôi nặng (\emph{heavy-tailed}), trong đó đa số nút có bậc thấp còn một số ít nút trung tâm (\emph{hub}) có bậc rất cao.
+    \item \textbf{Mật độ đồ thị (\emph{Graph Density}):} Đo tỷ lệ giữa số cạnh thực tế so với số cạnh tối đa có thể tồn tại trong một đồ thị vô hướng không có vòng tự thân:
+    \begin{equation}
+        D(\mathcal{G}) = \frac{2M}{N(N - 1)} \in [0, 1].
+        \label{eq:graph_density}
+    \end{equation}
+    Các mạng xã hội thực tế quy mô lớn thường rất thưa ($D \ll 1$), nhưng vẫn có thể chứa những vùng kết nối dày đặc ở cấp cục bộ.
+    \item \textbf{Hệ số phân cụm trung bình (\emph{Average Clustering Coefficient}):} Phản ánh mức độ các láng giềng của một nút cũng liên kết với nhau để tạo thành các tam giác khép kín. Với nút $v_i$ có bậc $d_i \ge 2$ và số cạnh $e_i$ nối giữa các cặp láng giềng trong $\mathcal{N}(v_i)$, hệ số phân cụm cục bộ $C_i$ và trung bình toàn mạng $\bar{C}$ được xác định bởi:
+    \begin{equation}
+        C_i = \frac{2 e_i}{d_i(d_i - 1)}, \qquad \bar{C} = \frac{1}{N} \sum_{i=1}^{N} C_i.
+        \label{eq:clustering_coeff}
+    \end{equation}
+    Giá trị $\bar{C}$ cao cho thấy các nút trong mạng có xu hướng co cụm chặt chẽ thành từng cộng đồng địa phương thay vì phân tán ngẫu nhiên \cite{broadwater2023gnn, marzullo2024gml}.
+    \item \textbf{Thành phần liên thông và Thành phần liên thông khổng lồ (\emph{Connected Components \& Giant Component}):} Một thành phần liên thông là đồ thị con cực đại mà mọi cặp nút trong đó đều có đường đi nối với nhau. Nếu tồn tại một thành phần đơn lẻ bao phủ phần lớn số nút toàn mạng (thành phần khổng lồ), cơ chế truyền thông điệp của GNN có thể lan truyền thông tin xuyên suốt tập dữ liệu; ngược lại, nếu đồ thị bị phân mảnh với nhiều nút cô lập ($d_i = 0$), các nút cô lập không nhận được bất kỳ thông tin cấu trúc nào từ láng giềng.
+    \item \textbf{Hệ số đồng nhãn cạnh (\emph{Edge Homophily}):} Trong bài toán phân loại nút, hệ số đồng nhãn đo tỷ lệ các cạnh nối hai nút mang cùng nhãn lớp:
+    \begin{equation}
+        h(\mathcal{G}) = \frac{\big|\{(v_i, v_j) \in \mathcal{E} \mid y_i = y_j\}\big|}{|\mathcal{E}|}.
+        \label{eq:homophily}
+    \end{equation}
+    Khi $h(\mathcal{G})$ cao, các nút láng giềng có xu hướng chia sẻ cùng nhãn, tạo điều kiện thuận lợi cho phép làm mịn cục bộ. Tuy nhiên, trong các bài toán phát hiện gian lận có mất cân bằng lớp nghiêm trọng, chỉ số đồng nhãn toàn cục có thể bị chi phối bởi lớp đa số; do đó các nghiên cứu chuyên sâu thường tính riêng \emph{tỷ lệ đồng nhãn trên lớp thiểu số (gian lận)} để nhận diện hiện tượng \emph{ngụy trang quan hệ} (\emph{relation camouflage}), khi các thực thể bất thường chủ động kết nối với nhiều thực thể bình thường nhằm che giấu hành vi \cite{liu2021pcgnn}.
+\end{enumerate}
+
+Các đặc trưng tô-pô vừa nêu giúp định lượng bức tranh tổng thể của mạng xã hội, song việc thiết kế thủ công từng chỉ số riêng lẻ chưa thể khai thác trọn vẹn các mẫu tương tác phi tuyến bậc cao xung quanh mỗi nút. Nhu cầu tự động hóa quá trình trích xuất đặc trưng trên đồ thị đã mở ra hướng tiếp cận \emph{học biểu diễn nút} được trình bày ở mục tiếp theo.
+
+\section{Học biểu diễn nút và bài toán bất biến hoán vị}
+\label{sec:node_embedding_perm}
+
+\subsection{Từ thiết kế đặc trưng thủ công sang Học biểu diễn nút (\emph{Node Embedding})}
+Thách thức nền tảng khi đưa dữ liệu đồ thị vào các mô hình học máy là chuyển đổi một cấu trúc rời rạc, phi Euclid và không có thứ tự thành dạng biểu diễn số học liên tục. Trong cách tiếp cận học máy truyền thống, quy trình xử lý phụ thuộc nặng nề vào bước \emph{kỹ nghệ đặc trưng thủ công} (\emph{manual feature engineering}): chuyên gia miền phải tự định nghĩa và tính toán các chỉ số ở cấp nút (bậc, độ trung tâm, hệ số phân cụm), cấp cạnh (số láng giềng chung, độ tương đồng Jaccard) và cấp đồ thị, sau đó đưa bảng đặc trưng này vào các bộ phân loại như hồi quy logistic hay cây tăng cường độ dốc \cite{broadwater2023gnn, marzullo2024gml}. Hướng tiếp cận này có hai hạn chế lớn: tiêu tốn nhiều công sức thiết kế lại cho từng bài toán mới và không thể nắm bắt linh hoạt các mẫu tương tác phi tuyến bậc cao ẩn sâu trong vùng lân cận nhiều bước nhảy.
+
+\emph{Học biểu diễn đồ thị} (\emph{Graph Representation Learning}) giải quyết hạn chế đó bằng cách học tự động một hàm mã hóa (\emph{encoder}) ánh xạ mỗi nút $v_i \in \mathcal{V}$ vào một không gian véc-tơ liên tục số chiều thấp:
+\begin{equation}
+    \operatorname{ENC}: \mathcal{V} \longrightarrow \mathbb{R}^{d}, \qquad \mathbf{z}_i = \operatorname{ENC}(v_i), \quad \text{với } d \ll N.
+    \label{eq:node_embedding}
+\end{equation}
+Mục tiêu cốt lõi của véc-tơ nhúng $\mathbf{z}_i$ là bảo toàn đồng thời cả cấu trúc tô-pô lẫn ngữ nghĩa thuộc tính: hai nút có vai trò cấu trúc tương đồng hoặc liên kết chặt chẽ trong đồ thị cần được ánh xạ gần nhau trong không gian $\mathbb{R}^{d}$. Khi đã sở hữu biểu diễn liên tục $\mathbf{z}_i$, ta có thể gắn trực tiếp một lớp phân loại tuyến tính hoặc hàm \texttt{Sigmoid} ở đầu ra để dự đoán nhãn bất thường, đồng thời dễ dàng tái sử dụng biểu diễn này cho nhiều tác vụ hạ nguồn khác nhau \cite{marzullo2024gml, wu2022gnn}.
+
+\subsection{Cách tiếp cận sơ khai và ba hạn chế căn bản}
+Một câu hỏi tự nhiên nảy sinh trong quá trình xây dựng mô hình học sâu trên đồ thị là: \emph{tại sao không ghép trực tiếp ma trận kề $\mathbf{A}$ với ma trận đặc trưng $\mathbf{X}$ thành đầu vào $[\mathbf{A} \,\|\, \mathbf{X}] \in \mathbb{R}^{N \times (N + F)}$ rồi đưa qua một Mạng nơ-ron truyền thẳng đa tầng (MLP) thông thường?}
+
+Thoạt nhìn, cách làm sơ khai (\emph{naive approach}) này có vẻ đơn giản và tận dụng được cả cấu trúc lẫn thuộc tính. Tuy nhiên, khi phân tích kỹ về mặt toán học và kỹ thuật, phương pháp này bộc lộ ba hạn chế căn bản không thể khắc phục \cite{wu2022gnn}:
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt, topsep=4pt]
+    \item \textbf{Bùng nổ số lượng tham số tỷ lệ với kích thước đồ thị $O(N)$:} Lớp ẩn đầu tiên của MLP cần một ma trận trọng số có số hàng tối thiểu bằng $N + F$. Trên một mạng xã hội thực tế có quy mô vài chục nghìn đến hàng triệu nút, chỉ riêng một lớp ẩn cỡ nhỏ đã đòi hỏi hàng triệu đến hàng trăm triệu tham số mà hoàn toàn không có sự chia sẻ tham số giữa các nút, dẫn tới quá khớp nghiêm trọng và không khả thi về bộ nhớ \cite{nguyen2025gnn, wu2022gnn}.
+    \item \textbf{Không tổng quát hóa được cho đồ thị có kích thước khác:} Vì chiều đầu vào của MLP bị cố định ở $N + F$, mô hình đã huấn luyện chỉ hoạt động trên đúng đồ thị có $N$ nút; khi mạng xã hội xuất hiện thêm người dùng hoặc bài đánh giá mới, toàn bộ kiến trúc phải xây dựng và huấn luyện lại từ đầu.
+    \item \textbf{Nhạy cảm tùy tiện với thứ tự đánh số nút:} Ma trận kề $\mathbf{A}$ phụ thuộc hoàn toàn vào cách ta gán chỉ số $1, 2, \dots, N$ cho các nút. Cùng một mạng xã hội duy nhất, nếu ta hoán đổi chỉ số của hai nút bất kỳ, các hàng và cột của $\mathbf{A}$ sẽ thay đổi, khiến MLP (vốn gắn trọng số cố định theo từng vị trí đầu vào) cho ra kết quả dự đoán hoàn toàn khác nhau và vô nghĩa.
+\end{enumerate}
+
+\subsection{Tính bất biến hoán vị và Tính đẳng biến hoán vị}
+Ba hạn chế nêu trên chỉ ra rằng, khác với ảnh (vốn có lưới tọa độ cố định cho phép Mạng tích chập CNN trượt bộ lọc), đồ thị không tồn tại một thứ tự nút chuẩn duy nhất (\emph{canonical node ordering}). Do đó, mọi kiến trúc Mạng nơ-ron đồ thị đúng đắn về mặt toán học bắt buộc phải tôn trọng tính đối xứng hoán vị của đồ thị \cite{wu2022gnn, marzullo2024gml}.
+
+Ký hiệu $\mathbf{P} \in \{0, 1\}^{N \times N}$ là một \emph{ma trận hoán vị} (\emph{permutation matrix}) -- tức ma trận vuông nhị phân có đúng một phần tử bằng $1$ trên mỗi hàng và mỗi cột (thỏa mãn $\mathbf{P}^\top \mathbf{P} = \mathbf{P}\mathbf{P}^\top = \mathbf{I}$). Khi đánh số lại các nút theo phép hoán vị $\mathbf{P}$, ma trận đặc trưng mới trở thành $\mathbf{P}\mathbf{X}$ (hoán vị các hàng) và ma trận kề mới trở thành $\mathbf{P}\mathbf{A}\mathbf{P}^\top$ (hoán vị đồng thời cả hàng và cột). Từ đó ta định nghĩa hai tính chất nền tảng:
+
+\begin{itemize}[leftmargin=1.8em, itemsep=4pt, topsep=4pt]
+    \item \textbf{Tính bất biến hoán vị (\emph{Permutation Invariance}) -- dùng cho tác vụ cấp toàn đồ thị:} Một hàm $f: \mathbb{R}^{N \times N} \times \mathbb{R}^{N \times F} \to \mathbb{R}^{d}$ được gọi là bất biến hoán vị nếu với mọi ma trận hoán vị $\mathbf{P}$:
+    \begin{equation}
+        f(\mathbf{P}\mathbf{A}\mathbf{P}^\top,\, \mathbf{P}\mathbf{X}) = f(\mathbf{A}, \mathbf{X}).
+        \label{eq:perm_inv}
+    \end{equation}
+    Điều này bảo đảm biểu diễn của toàn bộ đồ thị giữ nguyên bất kể thứ tự đánh số các nút.
+    \item \textbf{Tính đẳng biến hoán vị (\emph{Permutation Equivariance}) -- dùng cho tác vụ cấp nút:} Một hàm $f: \mathbb{R}^{N \times N} \times \mathbb{R}^{N \times F} \to \mathbb{R}^{N \times d}$ ánh xạ mỗi nút thành một hàng véc-tơ nhúng được gọi là đẳng biến hoán vị nếu với mọi ma trận hoán vị $\mathbf{P}$:
+    \begin{equation}
+        f(\mathbf{P}\mathbf{A}\mathbf{P}^\top,\, \mathbf{P}\mathbf{X}) = \mathbf{P} \, f(\mathbf{A}, \mathbf{X}).
+        \label{eq:perm_equiv}
+    \end{equation}
+    Ý nghĩa trực quan của đẳng thức \eqref{eq:perm_equiv} rất rõ ràng: nếu ta đổi vị trí các nút ở đầu vào theo hoán vị $\mathbf{P}$, các hàng biểu diễn ở đầu ra cũng chỉ đổi vị trí tương ứng theo đúng $\mathbf{P}$, còn giá trị véc-tơ nhúng của riêng từng nút hoàn toàn không thay đổi.
+\end{itemize}
+
+\noindent\textbf{Kiểm chứng bằng ba ví dụ đại số cơ bản:}
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt, topsep=3pt]
+    \item Xét hàm tổng toàn đồ thị $f(\mathbf{A}, \mathbf{X}) = \mathbf{1}^\top \mathbf{X}$ (với $\mathbf{1} \in \mathbb{R}^{N}$ là véc-tơ toàn phần tử $1$). Ta có $f(\mathbf{P}\mathbf{A}\mathbf{P}^\top, \mathbf{P}\mathbf{X}) = \mathbf{1}^\top \mathbf{P}\mathbf{X} = \mathbf{1}^\top \mathbf{X} = f(\mathbf{A}, \mathbf{X})$ vì $\mathbf{1}^\top \mathbf{P} = \mathbf{1}^\top$. Vậy hàm này \emph{bất biến hoán vị}.
+    \item Xét phép chiếu đồng nhất $f(\mathbf{A}, \mathbf{X}) = \mathbf{X}$. Ta có $f(\mathbf{P}\mathbf{A}\mathbf{P}^\top, \mathbf{P}\mathbf{X}) = \mathbf{P}\mathbf{X} = \mathbf{P} f(\mathbf{A}, \mathbf{X})$. Vậy hàm này \emph{đẳng biến hoán vị}.
+    \item Xét phép nhân ma trận kề với ma trận đặc trưng $f(\mathbf{A}, \mathbf{X}) = \mathbf{A}\mathbf{X}$ (thực chất là bước cộng đặc trưng của toàn bộ láng giềng cho từng nút). Vì $\mathbf{P}^\top \mathbf{P} = \mathbf{I}$, ta có:
+    \begin{equation}
+        f(\mathbf{P}\mathbf{A}\mathbf{P}^\top, \mathbf{P}\mathbf{X}) = (\mathbf{P}\mathbf{A}\mathbf{P}^\top)(\mathbf{P}\mathbf{X}) = \mathbf{P}\mathbf{A}(\mathbf{P}^\top\mathbf{P})\mathbf{X} = \mathbf{P}(\mathbf{A}\mathbf{X}) = \mathbf{P} f(\mathbf{A}, \mathbf{X}).
+        \label{eq:perm_equiv_ax}
+    \end{equation}
+    Đẳng thức \eqref{eq:perm_equiv_ax} chứng minh phép nhân $\mathbf{A}\mathbf{X}$ tự nhiên sở hữu tính \emph{đẳng biến hoán vị}, đặt nền móng đại số trực tiếp cho việc thiết kế toàn bộ họ Mạng nơ-ron đồ thị thông qua các tầng tổng hợp lân cận.
+\end{enumerate}
+
+\section[Mạng nơ-ron đồ thị và khung truyền thông điệp]{Mạng nơ-ron đồ thị: Khung truyền thông điệp và tổng hợp lân cận}
+\label{sec:gnn_message_passing}
+
+\subsection{Ý tưởng cốt lõi và Đồ thị tính toán (\emph{Computation Graph})}
+Cảm hứng trung tâm của Mạng nơ-ron đồ thị (GNN) là \emph{ngữ nghĩa của một thực thể được định hình mạnh mẽ bởi cấu trúc vùng lân cận xung quanh nó} \cite{wu2022gnn, broadwater2023gnn}. Thay vì xử lý cả đồ thị như một ma trận tĩnh cố định, GNN xây dựng cho mỗi nút mục tiêu $v_i$ một \emph{đồ thị tính toán} (\emph{computation graph}) có dạng cây gốc tại $v_i$, mở rộng dần qua $L$ tầng mạng tương ứng với bán kính $L$ bước nhảy ($L$-hop):
+\begin{itemize}[leftmargin=1.8em, itemsep=2pt, topsep=4pt]
+    \item Ở tầng khởi tạo ($l = 0$), biểu diễn của mỗi nút chính là véc-tơ đặc trưng đầu vào của nó: $\mathbf{h}_i^{(0)} = \mathbf{x}_i$.
+    \item Ở tầng thứ nhất ($l = 1$), nút $v_i$ tổng hợp thông tin từ chính nó và các láng giềng trực tiếp $v_j \in \mathcal{N}(v_i)$.
+    \item Ở tầng thứ hai ($l = 2$), bản thân mỗi láng giềng $v_j \in \mathcal{N}(v_i)$ đã kịp tổng hợp thông tin từ các láng giềng bậc hai của $v_i$. Do đó, sau $L$ tầng, biểu diễn cuối cùng $\mathbf{z}_i = \mathbf{h}_i^{(L)}$ mã hóa đồng thời thuộc tính và cấu trúc của toàn bộ vùng lân cận $L$ bước nhảy quanh $v_i$.
+\end{itemize}
+
+Điểm vượt trội của cơ chế này so với cách tiếp cận sơ khai MLP là \emph{mọi nút trong đồ thị đều chia sẻ chung cùng một bộ ma trận trọng số tại mỗi tầng $l$} (tương tự cơ chế chia sẻ trọng số của bộ lọc tích chập trong CNN). Nhờ vậy, số tham số của GNN chỉ phụ thuộc vào chiều đặc trưng $F$ và chiều ẩn $d$, hoàn toàn độc lập với tổng số nút $N$, đồng thời có thể suy luận trực tiếp trên các đồ thị hoặc nút mới chưa từng xuất hiện khi huấn luyện \cite{wu2022gnn}. Hình~\ref{fig:computation_graph} minh họa cách một đồ thị gốc được triển khai thành đồ thị tính toán $2$ tầng cho nút mục tiêu $A$.
+
+% --- HÌNH 2.1 (TIKZ): Đồ thị gốc và Đồ thị tính toán 2 tầng (Computation Graph) ---
+\begin{figure}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[
+    gnode/.style={circle, draw=blue!70!black, fill=blue!10, thick, minimum size=0.82cm, font=\small\bfseries},
+    target/.style={circle, draw=red!75!black, fill=red!15, very thick, minimum size=0.85cm, font=\small\bfseries},
+    aggbox/.style={rectangle, rounded corners=3pt, draw=teal!75!black, fill=teal!10, thick, minimum width=1.2cm, minimum height=0.55cm, font=\scriptsize\bfseries},
+    arr/.style={-{Latex[length=2.2mm]}, thick, draw=black!70}
+]
+    % Bên trái: Đồ thị gốc G
+    \node[font=\small\bfseries] at (0, 2.55) {Đồ thị gốc $\mathcal{G}$};
+    \node[target] (A) at (0, 0.8) {$A$};
+    \node[gnode] (B) at (-1.4, -0.3) {$B$};
+    \node[gnode] (C) at (1.3, 0.2) {$C$};
+    \node[gnode] (D) at (-1.4, -1.7) {$D$};
+    \node[gnode] (E) at (0.3, -1.6) {$E$};
+    \draw[thick, black!70] (A)--(B) (A)--(C) (B)--(D) (B)--(E) (C)--(E);
+
+    % Mũi tên chuyển đổi
+    \draw[-{Latex[length=3mm]}, very thick, blue!60!black] (2.15, 0.1) -- (3.35, 0.1)
+        node[midway, above, font=\scriptsize\bfseries, align=center] {Mở rộng\\2 tầng};
+
+    % Bên phải: Đồ thị tính toán 2 tầng cho nút mục tiêu A
+    \node[font=\small\bfseries] at (7.3, 2.55) {Đồ thị tính toán 2 tầng cho nút mục tiêu $A$};
+
+    % Tầng 2 (Đầu ra h_A^(2))
+    \node[target] (A2) at (7.3, 1.75) {$A$};
+    \node[right=0.15cm of A2, font=\scriptsize] {$\mathbf{h}_A^{(2)}$ (Tầng 2)};
+    \node[aggbox] (agg2) at (7.3, 0.85) {$\text{AGG}^{(2)}$};
+    \draw[arr] (agg2) -- (A2);
+
+    % Tầng 1 (h_B^(1), h_C^(1))
+    \node[gnode] (B1) at (5.3, -0.1) {$B$};
+    \node[gnode] (C1) at (9.3, -0.1) {$C$};
+    \node[left=0.12cm of B1, font=\scriptsize] {$\mathbf{h}_B^{(1)}$};
+    \node[right=0.12cm of C1, font=\scriptsize] {$\mathbf{h}_C^{(1)}$};
+    \draw[arr] (B1) -- (agg2);
+    \draw[arr] (C1) -- (agg2);
+
+    \node[aggbox] (agg1B) at (5.3, -1.0) {$\text{AGG}^{(1)}$};
+    \node[aggbox] (agg1C) at (9.3, -1.0) {$\text{AGG}^{(1)}$};
+    \draw[arr] (agg1B) -- (B1);
+    \draw[arr] (agg1C) -- (C1);
+
+    % Tầng 0 (Đầu vào x_i)
+    \node[gnode, minimum size=0.68cm, font=\scriptsize\bfseries] (A0L) at (4.1, -1.95) {$A$};
+    \node[gnode, minimum size=0.68cm, font=\scriptsize\bfseries] (D0)  at (5.3, -1.95) {$D$};
+    \node[gnode, minimum size=0.68cm, font=\scriptsize\bfseries] (E0L) at (6.5, -1.95) {$E$};
+    \node[gnode, minimum size=0.68cm, font=\scriptsize\bfseries] (A0R) at (8.4, -1.95) {$A$};
+    \node[gnode, minimum size=0.68cm, font=\scriptsize\bfseries] (E0R) at (10.2, -1.95) {$E$};
+
+    \draw[arr] (A0L) -- (agg1B);
+    \draw[arr] (D0)  -- (agg1B);
+    \draw[arr] (E0L) -- (agg1B);
+    \draw[arr] (A0R) -- (agg1C);
+    \draw[arr] (E0R) -- (agg1C);
+
+    \node[font=\scriptsize\itshape, black!75] at (7.3, -2.75) {Tầng đầu vào $\mathbf{h}_u^{(0)} = \mathbf{x}_u$ (các hộp $\text{AGG}^{(1)}$ chia sẻ cùng một bộ tham số)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Minh họa đồ thị gốc và đồ thị tính toán 2 tầng (Computation Graph) cho nút mục tiêu $A$ với cơ chế chia sẻ tham số}
+\label{fig:computation_graph}
+\end{figure}
+
+\subsection{Khung Truyền thông điệp (\emph{Message Passing}): Message, Aggregation và Update}
+Hầu hết các kiến trúc Mạng nơ-ron đồ thị hiện đại -- tiêu biểu là các kiến trúc chú ý như \texttt{GAT} và \texttt{GATv2} -- đều có thể được thống nhất dưới \emph{Khung Mạng nơ-ron Truyền thông điệp} (\emph{Message Passing Neural Network -- MPNN}) \cite{wu2022gnn, broadwater2023gnn}. Tại mỗi tầng $l \in \{1, \dots, L\}$, quá trình tính toán cho một nút $v_i \in \mathcal{V}$ diễn ra theo đúng ba bước tuần tự:
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt, topsep=4pt]
+    \item \textbf{Bước 1 -- Khởi tạo thông điệp (\emph{Message}):} Mỗi nút láng giềng $v_j \in \mathcal{N}(v_i)$ gửi tới $v_i$ một thông điệp $\mathbf{m}_{j \to i}^{(l)}$ được tạo ra từ biểu diễn ở tầng trước của nút gửi (và tùy kiến trúc có thể phụ thuộc vào cả nút nhận $v_i$ hoặc thuộc tính cạnh $\mathbf{e}_{ji}$):
+    \begin{equation}
+        \mathbf{m}_{j \to i}^{(l)} = \operatorname{MSG}^{(l)}\!\left(\mathbf{h}_j^{(l-1)},\, \mathbf{h}_i^{(l-1)},\, \mathbf{e}_{ji}\right).
+        \label{eq:mpnn_msg}
+    \end{equation}
+    Trong trường hợp đơn giản nhất, thông điệp chỉ là một phép biến đổi tuyến tính $\mathbf{m}_{j \to i}^{(l)} = \mathbf{W}^{(l)} \mathbf{h}_j^{(l-1)}$.
+
+    \item \textbf{Bước 2 -- Tổng hợp lân cận (\emph{Aggregation}):} Nút $v_i$ gom toàn bộ tập hợp thông điệp từ các láng giềng $\mathcal{N}(v_i)$ thành một véc-tơ tổng hợp duy nhất $\mathbf{a}_i^{(l)}$ thông qua một toán tử \emph{bất biến thứ tự} (\emph{permutation-invariant aggregator}):
+    \begin{equation}
+        \mathbf{a}_i^{(l)} = \operatorname{AGGREGATE}^{(l)}\!\left(\left\{\!\!\left\{\, \mathbf{m}_{j \to i}^{(l)} \;\middle|\; v_j \in \mathcal{N}(v_i) \,\right\}\!\!\right\}\right),
+        \label{eq:mpnn_agg}
+    \end{equation}
+    trong đó ký hiệu $\{\!\!\{\cdot\}\!\!\}$ biểu thị một đa tập hợp (\emph{multiset}, không phân biệt thứ tự phần tử). Lựa chọn toán tử tổng hợp ảnh hưởng trực tiếp tới năng lực phân biệt của GNN \cite{wu2022gnn}:
+    \begin{itemize}[leftmargin=1.5em, itemsep=1pt, topsep=2pt]
+        \item \emph{Tổng (\texttt{Sum}):} Bảo toàn trọn vẹn thông tin về cấu trúc và số lượng láng giềng (bậc nút), có năng lực phân biệt cấu trúc cao nhất nhưng dễ bùng nổ giá trị ở các nút bậc lớn.
+        \item \emph{Trung bình (\texttt{Mean}):} Chuẩn hóa theo bậc nút $|\mathcal{N}(v_i)|$, nắm bắt tốt phân phối tỷ lệ đặc trưng của láng giềng và ổn định về mặt số học, song làm mất thông tin về quy mô bậc nút.
+        \item \emph{Cực đại (\texttt{Max}):} Chọn ra đặc trưng nổi bật nhất trong tập láng giềng, hữu ích khi chỉ cần phát hiện sự xuất hiện của một tín hiệu bất thường điển hình nhưng bỏ qua thông tin phân bố chung.
+    \end{itemize}
+
+    \item \textbf{Bước 3 -- Cập nhật biểu diễn (\emph{Update}):} Kết hợp biểu diễn hiện tại của chính nút $v_i$ ($\mathbf{h}_i^{(l-1)}$) với véc-tơ thông điệp đã tổng hợp $\mathbf{a}_i^{(l)}$ thông qua hàm biến đổi phi tuyến (thường là phép cộng hoặc ghép nối kết hợp hàm kích hoạt như \texttt{ReLU} hoặc \texttt{ELU}):
+    \begin{equation}
+        \mathbf{h}_i^{(l)} = \operatorname{UPDATE}^{(l)}\!\left(\mathbf{h}_i^{(l-1)},\, \mathbf{a}_i^{(l)}\right).
+        \label{eq:mpnn_update}
+    \end{equation}
+\end{enumerate}
+
+Để trực quan hóa cách một nút trung tâm tích lũy và cập nhật biểu diễn nhúng (\emph{node embedding}) qua một tầng truyền thông điệp, Hình~\ref{fig:message_passing_flow} minh họa luồng biến đổi đầy đủ từ các biểu diễn láng giềng $\mathbf{h}_j^{(l-1)}$ qua ba pha \texttt{Message} $\to$ \texttt{Aggregation} $\to$ \texttt{Update} để hình thành biểu diễn mới $\mathbf{h}_i^{(l)}$.
+
+% --- HÌNH 2.2 (VẼ LẠI - TIKZ): Sơ đồ 3 pha khung Truyền thông điệp gọn thoáng, chuyên nghiệp ---
+\begin{figure}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[
+    node distance=0.8cm,
+    emb/.style={rectangle, rounded corners=4pt, draw=blue!65!black, fill=blue!6, thick, minimum width=2.45cm, minimum height=0.82cm, align=center, font=\footnotesize},
+    selfemb/.style={rectangle, rounded corners=4pt, draw=red!70!black, fill=red!7, thick, minimum width=2.45cm, minimum height=0.88cm, align=center, font=\footnotesize\bfseries},
+    op/.style={rectangle, rounded corners=5pt, draw=teal!75!black, fill=teal!8, very thick, minimum width=3.1cm, minimum height=1.25cm, align=center, font=\footnotesize},
+    updop/.style={rectangle, rounded corners=5pt, draw=orange!80!black, fill=orange!10, very thick, minimum width=3.1cm, minimum height=1.35cm, align=center, font=\footnotesize},
+    outbox/.style={rectangle, rounded corners=5pt, draw=violet!75!black, fill=violet!10, very thick, minimum width=2.65cm, minimum height=1.25cm, align=center, font=\footnotesize\bfseries},
+    arr/.style={-{Latex[length=2.3mm, width=1.6mm]}, thick, draw=black!75},
+    selfarr/.style={-{Latex[length=2.3mm, width=1.6mm]}, very thick, draw=red!70!black}
+]
+    % Cột 1: Các nút láng giềng (có khe hở thoáng + dấu ba chấm)
+    \node[emb] (h1) at (0, 2.55) {Láng giềng $v_1$\\$\mathbf{h}_1^{(l-1)} \in \mathbb{R}^{d}$};
+    \node[emb] (h2) at (0, 1.30) {Láng giềng $v_2$\\$\mathbf{h}_2^{(l-1)} \in \mathbb{R}^{d}$};
+    \node[font=\normalsize\bfseries, blue!60!black] (dots) at (0, 0.50) {$\vdots$};
+    \node[emb] (hk) at (0, -0.35) {Láng giềng $v_k$\\$\mathbf{h}_k^{(l-1)} \in \mathbb{R}^{d}$};
+
+    % Nút mục tiêu tách biệt rõ phía dưới
+    \node[selfemb] (hi) at (0, -2.05) {Nút mục tiêu $v_i$\\$\mathbf{h}_i^{(l-1)} \in \mathbb{R}^{d}$};
+
+    % Nhánh trên: Pha 1 (MSG) -> Pha 2 (AGGREGATE)
+    \node[op] (msg) at (4.5, 1.30) {\textbf{1. Khởi tạo thông điệp}\\\texttt{MSG}\\$\mathbf{m}_{j \to i}^{(l)} = \mathbf{W}\mathbf{h}_j^{(l-1)}$};
+    \node[op] (agg) at (9.8, 1.30) {\textbf{2. Tổng hợp lân cận}\\\texttt{AGGREGATE}\\$\mathbf{a}_i^{(l)}$ (Sum / Mean / Attn)};
+
+    % Nhánh dưới-phải: Pha 3 (UPDATE) -> Đầu ra
+    \node[updop] (upd) at (9.8, -2.05) {\textbf{3. Cập nhật biểu diễn}\\\texttt{UPDATE}\\$\sigma\!\left(\mathbf{h}_i^{(l-1)},\, \mathbf{a}_i^{(l)}\right)$};
+    \node[outbox] (hout) at (13.9, -2.05) {Biểu diễn mới\\$\mathbf{h}_i^{(l)} \in \mathbb{R}^{d'}$};
+
+    % Khung nền mờ phân tách 2 luồng thông tin
+    \begin{scope}[on background layer]
+        \node[draw=blue!30, dashed, rounded corners=6pt, fill=blue!2, inner sep=6pt, fit=(h1)(hk)] (nbrbox) {};
+        \node[above=2pt of nbrbox, font=\scriptsize\bfseries, blue!65!black] {Tập láng giềng $\mathcal{N}(v_i)$};
+    \end{scope}
+
+    % Mũi tên sạch, không bao giờ cắt chữ
+    \draw[arr] (h1.east) -- ++(0.50, 0) |- ([yshift=10pt]msg.west);
+    \draw[arr] (h2.east) -- (msg.west);
+    \draw[arr] (hk.east) -- ++(0.50, 0) |- ([yshift=-10pt]msg.west);
+    \draw[arr] (msg.east) -- (agg.west) node[midway, above=3pt, font=\scriptsize] {$\{\!\!\{\mathbf{m}_{j\to i}^{(l)}\}\!\!\}$};
+    \draw[arr] (agg.south) -- (upd.north) node[midway, right=5pt, font=\scriptsize\bfseries, teal!75!black] {Ngữ cảnh lân cận $\mathbf{a}_i^{(l)}$};
+    \draw[selfarr] (hi.east) -- (upd.west) node[midway, above=3pt, font=\scriptsize\bfseries, red!70!black] {Thông tin bản thân $\mathbf{h}_i^{(l-1)}$};
+    \draw[arr] (upd.east) -- (hout.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Sơ đồ ba pha của khung Truyền thông điệp (\emph{Message Passing}): biến đổi và lan truyền biểu diễn nút từ tầng $l-1$ sang tầng $l$}
+\label{fig:message_passing_flow}
+\end{figure}
+
+\subsection{Hiện tượng quá làm mịn (\emph{Over-smoothing}) và lựa chọn độ sâu mạng}
+Khác với các mạng tích chập sâu hàng chục đến hàng trăm tầng trong thị giác máy tính, các mô hình GNN trong thực tế thường chỉ sử dụng độ sâu rất nông (phổ biến là $2$ đến $3$ tầng). Nguyên nhân cốt lõi bắt nguồn từ hiện tượng \emph{quá làm mịn biểu diễn} (\emph{over-smoothing}) \cite{broadwater2023gnn, wu2022gnn}.
+
+Mỗi tầng truyền thông điệp thực chất vận hành như một bộ lọc thông thấp trên đồ thị, kéo véc-tơ biểu diễn của mỗi nút tiến lại gần giá trị trung bình của các nút láng giềng. Khi chồng quá nhiều tầng GNN liên tiếp trên một thành phần liên thông dày đặc có bậc trung bình lớn, vùng tiếp nhận của mọi nút nhanh chóng mở rộng ra gần như toàn bộ đồ thị. Hệ quả là biểu diễn ẩn $\mathbf{h}_i^{(L)}$ của các nút khác lớp hội tụ về cùng một véc-tơ đồng nhất, làm xóa nhòa ranh giới phân tách giữa nút bình thường và nút bất thường (minh họa trực quan trên Hình~\ref{fig:oversmoothing}). Do đó, trong phần lớn các bài toán phân loại nút trên mạng xã hội, các tài liệu học thuật khuyến nghị duy trì độ sâu mạng nông (thường từ $2$ đến $3$ tầng truyền thông điệp) nhằm khai thác đủ ngữ cảnh lân cận nhiều bước nhảy mà vẫn bảo toàn tính phân biệt giữa các lớp \cite{broadwater2023gnn, wu2022gnn}.
+
+% --- HÌNH 2.2 (TIKZ): Minh họa hiện tượng Over-smoothing qua nhiều tầng truyền thông điệp ---
+\begin{figure}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[
+    nbenign/.style={circle, draw=blue!75!black, fill=blue!65, minimum size=0.45cm, inner sep=0pt},
+    nfraud/.style={circle, draw=red!75!black, fill=red!70, minimum size=0.45cm, inner sep=0pt},
+    nmix1/.style={circle, draw=violet!70!black, fill=blue!45!red!35, minimum size=0.45cm, inner sep=0pt},
+    nmix2/.style={circle, draw=violet!70!black, fill=blue!30!red!60, minimum size=0.45cm, inner sep=0pt},
+    nsmooth/.style={circle, draw=violet!65!black, fill=violet!45, minimum size=0.45cm, inner sep=0pt},
+    arr/.style={-{Latex[length=2.4mm]}, very thick, black!65}
+]
+    % Panel 1: Tầng 0 (Gốc)
+    \begin{scope}[xshift=0cm]
+        \node[font=\footnotesize\bfseries] at (0, 1.55) {Tầng 0 (Đầu vào $\mathbf{X}$)};
+        \node[nbenign] (a1) at (-0.8, 0.7) {};
+        \node[nbenign] (a2) at (0.8, 0.7) {};
+        \node[nfraud]  (a3) at (0, 0.0) {};
+        \node[nbenign] (a4) at (-0.8, -0.75) {};
+        \node[nfraud]  (a5) at (0.8, -0.75) {};
+        \draw[thick, black!55] (a1)--(a3) (a2)--(a3) (a4)--(a3) (a5)--(a3) (a1)--(a4) (a2)--(a5);
+        \node[font=\scriptsize\itshape, align=center] at (0, -1.45) {Đặc trưng hai lớp\\tách biệt rõ};
+    \end{scope}
+
+    \draw[arr] (1.35, 0) -- (2.15, 0);
+
+    % Panel 2: Tầng 1-2 (Hợp lý)
+    \begin{scope}[xshift=3.5cm]
+        \node[font=\footnotesize\bfseries] at (0, 1.55) {Tầng 1--2 (Tối ưu)};
+        \node[nbenign, fill=blue!55!violet!20] (b1) at (-0.8, 0.7) {};
+        \node[nbenign, fill=blue!55!violet!20] (b2) at (0.8, 0.7) {};
+        \node[nmix2] (b3) at (0, 0.0) {};
+        \node[nbenign, fill=blue!55!violet!20] (b4) at (-0.8, -0.75) {};
+        \node[nmix2] (b5) at (0.8, -0.75) {};
+        \draw[thick, black!55] (b1)--(b3) (b2)--(b3) (b4)--(b3) (b5)--(b3) (b1)--(b4) (b2)--(b5);
+        \node[font=\scriptsize\itshape, align=center] at (0, -1.45) {Kết hợp ngữ cảnh\\vẫn giữ ranh giới};
+    \end{scope}
+
+    \draw[arr] (4.85, 0) -- (5.65, 0);
+
+    % Panel 3: Tầng 3-4 (Bắt đầu làm mịn)
+    \begin{scope}[xshift=7.0cm]
+        \node[font=\footnotesize\bfseries] at (0, 1.55) {Tầng 3--4 (Làm mịn)};
+        \node[nmix1] (c1) at (-0.8, 0.7) {};
+        \node[nmix1] (c2) at (0.8, 0.7) {};
+        \node[nmix1, fill=violet!55] (c3) at (0, 0.0) {};
+        \node[nmix1] (c4) at (-0.8, -0.75) {};
+        \node[nmix1, fill=violet!55] (c5) at (0.8, -0.75) {};
+        \draw[thick, black!55] (c1)--(c3) (c2)--(c3) (c4)--(c3) (c5)--(c3) (c1)--(c4) (c2)--(c5);
+        \node[font=\scriptsize\itshape, align=center] at (0, -1.45) {Biểu diễn các nút\\dần hòa trộn};
+    \end{scope}
+
+    \draw[arr] (8.35, 0) -- (9.15, 0);
+
+    % Panel 4: Quá nhiều tầng (Over-smoothing)
+    \begin{scope}[xshift=10.5cm]
+        \node[font=\footnotesize\bfseries, red!75!black] at (0, 1.55) {Quá nhiều tầng};
+        \node[nsmooth] (d1) at (-0.8, 0.7) {};
+        \node[nsmooth] (d2) at (0.8, 0.7) {};
+        \node[nsmooth] (d3) at (0, 0.0) {};
+        \node[nsmooth] (d4) at (-0.8, -0.75) {};
+        \node[nsmooth] (d5) at (0.8, -0.75) {};
+        \draw[thick, black!55] (d1)--(d3) (d2)--(d3) (d4)--(d3) (d5)--(d3) (d1)--(d4) (d2)--(d5);
+        \node[font=\scriptsize\itshape, red!75!black, align=center] at (0, -1.45) {Quá làm mịn:\\mất khả năng phân tách};
+    \end{scope}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Minh họa hiện tượng quá làm mịn biểu diễn nút (\emph{Over-smoothing}) khi tăng số tầng truyền thông điệp (xanh: bình thường, đỏ: gian lận)}
+\label{fig:oversmoothing}
+\end{figure}
+
+Như vậy, bên cạnh câu hỏi về độ sâu mạng nhằm tránh quá làm mịn, một câu hỏi thiết kế cốt lõi khác là làm thế nào phân bổ mức độ quan trọng khác nhau cho từng láng giềng trong bước tổng hợp -- đây chính là động lực ra đời của Mạng chú ý đồ thị (\texttt{GAT}) ở Mục~\ref{sec:gat}.
+
+\section{Mạng chú ý đồ thị tĩnh (\texttt{GAT})}
+\label{sec:gat}
+
+\subsection{Hạn chế của phép tổng hợp lân cận đồng đều}
+Trong các kiến trúc truyền thông điệp cơ bản sử dụng toán tử tổng hợp trung bình hoặc tổng cố định theo bậc nút, mức độ đóng góp của mỗi láng giềng $v_j$ lên nút mục tiêu $v_i$ chỉ phụ thuộc vào cấu trúc bậc mà hoàn toàn bỏ qua nội dung đặc trưng của cặp nút liên kết. Giả định gán trọng số đồng đều này đặc biệt bất lợi trong các mạng xã hội có mức độ nhiễu cao hoặc tồn tại hành vi ngụy trang quan hệ: khi một nút bất thường bị bao quanh bởi đa số láng giềng bình thường, phép gom trung bình sẽ làm tín hiệu bất thường quý giá từ số ít láng giềng cùng bản chất bị nhấn chìm hoàn toàn \cite{broadwater2023gnn, velickovic2018gat}.
+
+\subsection{Cơ chế tự chú ý trên đồ thị (\emph{Graph Self-Attention})}
+Nhằm khắc phục giới hạn trọng số tĩnh theo bậc, Veli\v{c}kovi\'{c} và cộng sự \cite{velickovic2018gat} đề xuất \emph{Mạng chú ý đồ thị} (\emph{Graph Attention Network -- GAT}), thay thế phép gom trung bình cố định bằng \emph{cơ chế tự chú ý} (\emph{self-attention}) cho phép mỗi nút tự động học mức độ quan trọng của từng láng giềng dựa trên đặc trưng của cặp nút liên kết.
+
+Xét một tầng \texttt{GAT} nhận đầu vào là tập biểu diễn nút $\mathbf{h} = \{\mathbf{h}_1, \mathbf{h}_2, \dots, \mathbf{h}_N\}$ với $\mathbf{h}_i \in \mathbb{R}^{F}$ và sản sinh tập biểu diễn đầu ra $\mathbf{h}' = \{\mathbf{h}'_1, \mathbf{h}'_2, \dots, \mathbf{h}'_N\}$ với $\mathbf{h}'_i \in \mathbb{R}^{F'}$. Quá trình tính toán gồm ba bước tường minh \cite{velickovic2018gat, broadwater2023gnn}:
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt, topsep=4pt]
+    \item \textbf{Chiếu tuyến tính và tính điểm chú ý thô (\emph{Raw Attention Score}):} Trước hết, một ma trận trọng số chia sẻ $\mathbf{W} \in \mathbb{R}^{F' \times F}$ được áp dụng lên mọi nút để chuyển đổi đặc trưng sang không gian biểu diễn giàu thông tin hơn. Sau đó, một mạng truyền thẳng đơn tầng tham số hóa bởi véc-tơ $\mathbf{a} \in \mathbb{R}^{2F'}$ kết hợp hàm kích hoạt \texttt{LeakyReLU} (độ dốc âm $0{,}2$) tính điểm tương hợp thô $e_{ij}$ giữa nút $v_i$ và láng giềng $v_j \in \mathcal{N}(i) \cup \{i\}$:
+    \begin{equation}
+        e_{ij} = \operatorname{LeakyReLU}\!\left(\mathbf{a}^\top \big[\mathbf{W}\mathbf{h}_i \,\|\, \mathbf{W}\mathbf{h}_j\big]\right),
+        \label{eq:gat_score}
+    \end{equation}
+    trong đó ký hiệu $\|$ biểu thị phép ghép nối hai véc-tơ (\emph{concatenation}). Việc chỉ tính $e_{ij}$ cho các cặp $(v_i, v_j)$ có cạnh nối (kèm vòng tự thân) được gọi là \emph{chú ý có mặt nạ cấu trúc} (\emph{masked attention}), giúp bảo toàn trọn vẹn cấu trúc tô-pô đồ thị và giữ chi phí tính toán tỷ lệ tuyến tính với số cạnh $|\mathcal{E}|$.
+
+    \item \textbf{Chuẩn hóa trọng số chú ý bằng hàm \texttt{Softmax}:} Để các điểm chú ý có thể so sánh nhất quán giữa những nút có bậc khác nhau, $e_{ij}$ được chuẩn hóa trên toàn bộ tập láng giềng của nút $v_i$ sao cho tổng trọng số bằng $1$:
+    \begin{equation}
+        \alpha_{ij} = \operatorname{softmax}_j(e_{ij}) = \frac{\exp(e_{ij})}{\sum_{k \in \mathcal{N}(i) \cup \{i\}} \exp(e_{ik})}.
+        \label{eq:gat_softmax}
+    \end{equation}
+
+    \item \textbf{Tổng hợp lân cận có trọng số chú ý:} Biểu diễn mới của nút $v_i$ được tính bằng tổ hợp tuyến tính các đặc trưng đã chiếu của láng giềng theo trọng số $\alpha_{ij}$, đi qua một hàm kích hoạt phi tuyến $\sigma(\cdot)$ (thường là \texttt{ELU}):
+    \begin{equation}
+        \mathbf{h}'_i = \sigma\!\left(\sum_{j \in \mathcal{N}(i) \cup \{i\}} \alpha_{ij} \mathbf{W} \mathbf{h}_j\right).
+        \label{eq:gat_update}
+    \end{equation}
+\end{enumerate}
+
+\subsection{Cơ chế chú ý đa đầu (\emph{Multi-head Attention})}
+Để ổn định quá trình tối ưu tự chú ý và giúp mô hình đồng thời nắm bắt nhiều khía cạnh quan hệ khác nhau của vùng lân cận (tương tự việc nhiều bộ lọc song song trong CNN trích xuất nhiều đặc trưng thị giác khác nhau), \texttt{GAT} sử dụng $K$ \emph{đầu chú ý} (\emph{attention heads}) độc lập \cite{velickovic2018gat, broadwater2023gnn}. Mỗi đầu chú ý thứ $m \in \{1, \dots, K\}$ sở hữu bộ tham số riêng $(\mathbf{W}^{(m)}, \mathbf{a}^{(m)})$ để tính trọng số $\alpha_{ij}^{(m)}$ riêng biệt:
+\begin{itemize}[leftmargin=1.8em, itemsep=3pt, topsep=4pt]
+    \item \textbf{Tại các tầng ẩn trung gian (ghép nối -- \emph{concatenation}):} Đầu ra của $K$ đầu chú ý được ghép nối thành một véc-tơ biểu diễn có kích thước $K F'$:
+    \begin{equation}
+        \mathbf{h}'_i = \Big\|_{m=1}^{K} \sigma\!\left(\sum_{j \in \mathcal{N}(i) \cup \{i\}} \alpha_{ij}^{(m)} \mathbf{W}^{(m)} \mathbf{h}_j\right).
+        \label{eq:gat_multihead_concat}
+    \end{equation}
+    \item \textbf{Tại tầng phân loại cuối cùng (trung bình hóa hoặc dùng $1$ đầu chú ý):} Vì tầng cuối cần xuất ra một biểu diễn dự đoán duy nhất cho mỗi nút, phép ghép nối không còn phù hợp; thay vào đó mô hình lấy trung bình cộng qua $K$ đầu chú ý (hoặc thiết lập trực tiếp $K = 1$ đầu chú ý ở tầng cuối như khuyến nghị thực hành trong \cite{broadwater2023gnn}):
+    \begin{equation}
+        \mathbf{h}'_i = \sigma\!\left(\frac{1}{K} \sum_{m=1}^{K} \sum_{j \in \mathcal{N}(i) \cup \{i\}} \alpha_{ij}^{(m)} \mathbf{W}^{(m)} \mathbf{h}_j\right).
+        \label{eq:gat_multihead_avg}
+    \end{equation}
+\end{itemize}
+
+Mặc dù cơ chế tự chú ý đa đầu giúp \texttt{GAT} vượt trội so với các phép tổng hợp đồng đều, các phân tích lý thuyết sau đó đã chỉ ra rằng cách đặt thứ tự phép toán trong phương trình~\eqref{eq:gat_score} vẫn ẩn chứa một hạn chế quan trọng về tính tĩnh của xếp hạng chú ý -- vấn đề được giải quyết triệt để bởi \texttt{GATv2} ở Mục~\ref{sec:gatv2}.
+
+\section{Mạng chú ý đồ thị động (\texttt{GATv2})}
+\label{sec:gatv2}
+
+\subsection{Chứng minh giới hạn chú ý tĩnh của \texttt{GAT}}
+Mặc dù \texttt{GAT} đã đạt nhiều thành công lớn và trở thành chuẩn mực phổ biến, Brody, Alon và Yahav tại hội nghị ICLR~2022 \cite{brody2022gatv2} đã chỉ ra một hạn chế lý thuyết nghiêm trọng ẩn sau công thức \eqref{eq:gat_score}: \texttt{GAT} thực chất chỉ tính được \emph{chú ý tĩnh} (\emph{static attention}), chứ không phải chú ý động phụ thuộc vào nút truy vấn.
+
+Để thấy rõ điều này, ta tách véc-tơ tham số $\mathbf{a} \in \mathbb{R}^{2F'}$ thành hai nửa tương ứng với nút truy vấn $v_i$ và nút láng giềng $v_j$: $\mathbf{a}^\top = \big[\mathbf{a}_1^\top \,\|\, \mathbf{a}_2^\top\big]$ với $\mathbf{a}_1, \mathbf{a}_2 \in \mathbb{R}^{F'}$. Khi đó, biểu thức bên trong hàm \texttt{LeakyReLU} của phương trình \eqref{eq:gat_score} có thể viết lại thành:
+\begin{equation}
+    \mathbf{a}^\top \big[\mathbf{W}\mathbf{h}_i \,\|\, \mathbf{W}\mathbf{h}_j\big] = \underbrace{\mathbf{a}_1^\top \mathbf{W} \mathbf{h}_i}_{\text{chỉ phụ thuộc } i} + \underbrace{\mathbf{a}_2^\top \mathbf{W} \mathbf{h}_j}_{\text{chỉ phụ thuộc } j}.
+    \label{eq:gat_static_proof}
+\end{equation}
+Nhận xét then chốt từ đẳng thức \eqref{eq:gat_static_proof} là hai phép biến đổi tuyến tính $\mathbf{W}$ và $\mathbf{a}^\top$ được áp dụng \emph{liên tiếp nhau mà không có hàm phi tuyến chen giữa}, nên chúng sụp đổ thành hai số hạng cộng tách biệt. Bởi hàm $\operatorname{LeakyReLU}(\cdot)$ là hàm đơn điệu tăng nghiêm ngặt, với mọi nút truy vấn $v_i$ bất kỳ, thứ tự xếp hạng các láng giềng $v_j$ theo điểm chú ý $e_{ij}$ hoàn toàn bị quyết định bởi đại lượng $\mathbf{a}_2^\top \mathbf{W}\mathbf{h}_j$ -- tức \emph{độc lập với nút truy vấn $v_i$} \cite{brody2022gatv2}. Nói cách khác, tồn tại một láng giềng $v_{j^*}$ luôn nhận điểm chú ý cao nhất đối với mọi nút truy vấn trong cùng vùng lân cận, làm suy giảm nghiêm trọng khả năng chọn lọc linh hoạt của mô hình.
+
+\subsection{Cải tiến cơ chế chú ý động trong \texttt{GATv2}}
+Giải pháp mà Brody và cộng sự \cite{brody2022gatv2} đề xuất vô cùng gọn gàng nhưng giàu ý nghĩa toán học: chỉ cần \emph{đảo thứ tự} áp dụng phép chiếu $\mathbf{a}^\top$ và hàm phi tuyến \texttt{LeakyReLU}, tức đặt hàm kích hoạt phi tuyến ngay sau phép biến đổi tuyến tính của cặp nút ghép nối:
+\begin{equation}
+    e_{ij}^{\text{GATv2}} = \mathbf{a}^\top \operatorname{LeakyReLU}\!\left(\mathbf{W}\big[\mathbf{h}_i \,\|\, \mathbf{h}_j\big]\right),
+    \label{eq:gatv2_score}
+\end{equation}
+(hoặc dưới dạng hai ma trận chiếu riêng/chia sẻ $\mathbf{W}_l \mathbf{h}_i + \mathbf{W}_r \mathbf{h}_j$ trong cài đặt \texttt{GATv2Conv} của PyTorch Geometric). Sự thay đổi thứ tự này ngăn chặn việc hai phép tuyến tính sụp đổ vào nhau: véc-tơ $\mathbf{h}_i$ và $\mathbf{h}_j$ tương tác phi tuyến trực tiếp bên trong \texttt{LeakyReLU} trước khi nhân vô hướng với $\mathbf{a}^\top$. Về mặt lý thuyết, Brody và cộng sự chứng minh hàm điểm chú ý \eqref{eq:gatv2_score} là bộ xấp xỉ phổ quát cho mọi hàm chú ý có điều kiện theo nút truy vấn, biến \texttt{GATv2} thành kiến trúc \emph{chú ý động nghiêm ngặt} (\emph{strictly dynamic attention}) \cite{brody2022gatv2}.
+
+Trong các bài toán phát hiện bất thường trên đồ thị có hành vi ngụy trang dị lớp, lợi thế của chú ý động đặc biệt có ý nghĩa: mỗi nút truy vấn $v_i$ có thể tự điều chỉnh thứ tự ưu tiên láng giềng dựa trên sự tương hợp phi tuyến giữa đặc trưng của chính $v_i$ và từng láng giềng $v_j$, thay vì luôn dồn trọng số vào một vài nút nổi bật cố định như \texttt{GAT}. Hình~\ref{fig:gat_vs_gatv2} trực quan hóa sự khác biệt cốt lõi này về thứ tự phép toán giữa hai biến thể chú ý.
+
+% --- HÌNH 2.4 (TINH CHỈNH - TIKZ): So sánh cơ chế cốt lõi Chú ý tĩnh (GAT) vs. Chú ý động (GATv2) ---
+\begin{figure}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[
+    blk/.style={rectangle, rounded corners=4pt, draw=blue!70!black, fill=blue!7, thick, minimum width=2.05cm, minimum height=0.82cm, align=center, font=\scriptsize},
+    act/.style={rectangle, rounded corners=4pt, draw=orange!80!black, fill=orange!12, thick, minimum width=2.0cm, minimum height=0.82cm, align=center, font=\scriptsize\bfseries},
+    warn/.style={rectangle, rounded corners=4pt, draw=red!75!black, fill=red!8, thick, minimum width=2.65cm, minimum height=0.82cm, align=center, font=\scriptsize\bfseries},
+    good/.style={rectangle, rounded corners=4pt, draw=teal!75!black, fill=teal!10, thick, minimum width=2.65cm, minimum height=0.82cm, align=center, font=\scriptsize\bfseries},
+    arr/.style={-{Latex[length=2.2mm]}, thick, draw=black!75}
+]
+    % Nhánh trên: GAT (Chú ý tĩnh)
+    \node[font=\footnotesize\bfseries, red!75!black, anchor=west] at (-0.1, 2.35) {(a) \texttt{GAT} -- Chú ý tĩnh (\emph{Static Attention}): hai phép tuyến tính $\mathbf{W}$ và $\mathbf{a}^\top$ nối tiếp nhau};
+    \node[blk, minimum width=1.65cm] (g1) at (0.8, 1.30) {$[\mathbf{h}_i \,\|\, \mathbf{h}_j]$};
+    \node[blk] (g2) at (3.55, 1.30) {Chiếu tuyến tính\\$[\mathbf{W}\mathbf{h}_i \,\|\, \mathbf{W}\mathbf{h}_j]$};
+    \node[blk, draw=red!70!black, fill=red!6, minimum width=2.25cm] (g3) at (6.60, 1.30) {Tích vô hướng\\$\mathbf{a}^\top[\mathbf{W}\mathbf{h}_i \| \mathbf{W}\mathbf{h}_j]$};
+    \node[act] (g4) at (9.65, 1.30) {\texttt{LeakyReLU}\\(đơn điệu)};
+    \node[warn] (g5) at (12.90, 1.30) {Xếp hạng $j$ cố định\\(độc lập nút truy vấn $i$)};
+
+    \draw[arr] (g1)--(g2);
+    \draw[arr] (g2)--(g3);
+    \draw[arr] (g3)--(g4);
+    \draw[arr] (g4)--(g5);
+
+    % Nhánh dưới: GATv2 (Chú ý động)
+    \node[font=\footnotesize\bfseries, teal!75!black, anchor=west] at (-0.1, -0.25) {(b) \texttt{GATv2} -- Chú ý động (\emph{Dynamic Attention}): chèn \texttt{LeakyReLU} giữa $\mathbf{W}$ và $\mathbf{a}^\top$};
+    \node[blk, minimum width=1.65cm] (v1) at (0.8, -1.30) {$[\mathbf{h}_i \,\|\, \mathbf{h}_j]$};
+    \node[blk] (v2) at (3.55, -1.30) {Chiếu tuyến tính\\$\mathbf{W}[\mathbf{h}_i \,\|\, \mathbf{h}_j]$};
+    \node[act, minimum width=2.25cm] (v3) at (6.60, -1.30) {\texttt{LeakyReLU}\\(tương tác phi tuyến)};
+    \node[blk, draw=teal!75!black, fill=teal!8] (v4) at (9.65, -1.30) {Tích vô hướng\\$\mathbf{a}^\top(\cdot)$};
+    \node[good] (v5) at (12.90, -1.30) {Xếp hạng $j$ linh hoạt\\(phụ thuộc nút truy vấn $i$)};
+
+    \draw[arr] (v1)--(v2);
+    \draw[arr] (v2)--(v3);
+    \draw[arr] (v3)--(v4);
+    \draw[arr] (v4)--(v5);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{So sánh trực quan bản chất cốt lõi giữa cơ chế chú ý tĩnh trong \texttt{GAT} và cơ chế chú ý động trong \texttt{GATv2}}
+\label{fig:gat_vs_gatv2}
+\end{figure}
+
+\subsection{Đối sánh tổng hợp giữa \texttt{GAT} và \texttt{GATv2}}
+Bảng~\ref{tab:compare_gnn_archs} tổng kết toàn diện sự khác biệt về mặt cơ sở lý thuyết giữa hai biến thể Mạng chú ý đồ thị trọng tâm của báo cáo là chú ý tĩnh (\texttt{GAT}) và chú ý động (\texttt{GATv2}).
+
+% --- BẢNG 2.1: So sánh lý thuyết GAT vs GATv2 ---
+\begin{table}[H]
+\centering
+\caption{Đối sánh cơ sở lý thuyết giữa hai kiến trúc Mạng chú ý đồ thị \texttt{GAT} và \texttt{GATv2}}
+\label{tab:compare_gnn_archs}
+\renewcommand{\arraystretch}{1.25}
+\small
+\begin{tabularx}{\textwidth}{l >{\RaggedRight\arraybackslash}X >{\RaggedRight\arraybackslash}X}
+\toprule
+\textbf{Tiêu chí đối sánh} & \textbf{\texttt{GAT} (Veli\v{c}kovi\'{c} et al. \cite{velickovic2018gat})} & \textbf{\texttt{GATv2} (Brody et al. \cite{brody2022gatv2})} \\
+\midrule
+Bản chất cơ chế chú ý & \emph{Chú ý tĩnh}: thứ tự xếp hạng láng giềng bị cố định, độc lập với nút truy vấn $v_i$. & \emph{Chú ý động nghiêm ngặt}: thứ tự xếp hạng láng giềng thay đổi linh hoạt theo từng nút truy vấn $v_i$. \\
+Công thức điểm tương hợp $e_{ij}$ & \makecell[l]{$\operatorname{LeakyReLU}\big($\\$\mathbf{a}^\top[\mathbf{W}\mathbf{h}_i \| \mathbf{W}\mathbf{h}_j]\big)$} & \makecell[l]{$\mathbf{a}^\top \operatorname{LeakyReLU}\big($\\$\mathbf{W}[\mathbf{h}_i \| \mathbf{h}_j]\big)$} \\
+Vị trí hàm phi tuyến & Đặt \emph{sau} hai phép chiếu tuyến tính $\mathbf{W}$ và $\mathbf{a}^\top$ khiến chúng sụp đổ thành tổng tách biệt. & Chèn \emph{giữa} $\mathbf{W}$ và $\mathbf{a}^\top$ giúp $\mathbf{h}_i$ và $\mathbf{h}_j$ tương tác phi tuyến trực tiếp. \\
+Năng lực biểu diễn lý thuyết & Hạn chế, không xấp xỉ được các hàm chọn lọc phụ thuộc truy vấn. & Bộ xấp xỉ phổ quát cho mọi hàm chú ý có điều kiện theo nút truy vấn. \\
+Khả năng chống ngụy trang dị lớp & Trung bình (dễ dồn trọng số vào một vài láng giềng nổi bật cố định). & Cao hơn (tự điều chỉnh hạ trọng số láng giềng dị lớp theo đặc trưng riêng của $v_i$). \\
+Chi phí bộ nhớ \& lấy mẫu & Tính điểm chú ý trên mọi cạnh $\times$ số đầu chú ý $K$; cần lấy mẫu theo lô nhỏ. & Chi phí tính toán và bộ nhớ tương đương \texttt{GAT}; cần lấy mẫu theo lô nhỏ. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Khi triển khai hai kiến trúc chú ý trên vào các mạng xã hội thực tế có quy mô lớn và tỷ lệ bất thường rất thấp, chỉ riêng thiết kế tầng truyền thông điệp là chưa đủ; mô hình cần đi kèm các cơ chế huấn luyện, lấy mẫu và đánh giá chuyên biệt cho bài toán mất cân bằng lớp trình bày tại Mục~\ref{sec:imbalance_threshold}.
+
+\section[Mất cân bằng lớp và tối ưu ngưỡng quyết định]{Mất cân bằng lớp, lấy mẫu láng giềng và tối ưu ngưỡng quyết định}
+\label{sec:imbalance_threshold}
+
+\subsection{Bẫy mất cân bằng lớp và hàm mất mát entropy chéo}
+Trong các bài toán phát hiện gian lận và bất thường thực tế trên mạng xã hội, lớp bất thường luôn chiếm tỷ lệ thiểu số rất nhỏ so với lớp bình thường. Broadwater \cite{broadwater2023gnn} chỉ ra một hiện tượng phổ biến gọi là \emph{bẫy mất cân bằng lớp}: ngay cả khi một mô hình Mạng chú ý đồ thị đạt diện tích dưới đường cong ROC (\texttt{ROC-AUC}) cao, nếu đánh giá trực tiếp ở ngưỡng phân loại mặc định $\tau = 0{,}50$ mà không có chiến lược xử lý mất cân bằng, mô hình dễ rơi vào trạng thái cực đoan (bỏ sót nhiều mẫu thiểu số hoặc đánh đổi sai lệch giữa độ chính xác và độ phủ, khiến điểm \texttt{Macro-F1} và \texttt{GMean} tụt giảm nghiêm trọng).
+
+Trong bài toán phân loại nhị phân trên đồ thị, hàm mất mát \emph{entropy chéo} (\emph{Cross-Entropy}) ở dạng tổng quát có trọng số lớp được viết như sau:
+\begin{equation}
+    \mathcal{L}_{\text{CE}} = -\frac{1}{|\mathcal{V}_{\text{train}}|} \sum_{i \in \mathcal{V}_{\text{train}}} \Big[\, w_1 \, y_i \log(\hat{p}_i) + w_0 \, (1 - y_i) \log(1 - \hat{p}_i) \,\Big],
+    \label{eq:weighted_bce}
+\end{equation}
+trong đó $\hat{p}_i \in (0, 1)$ là xác suất dự đoán nút $v_i$ thuộc lớp bất thường sau hàm \texttt{Softmax} (hoặc \texttt{Sigmoid}). Hai cấu hình trọng số phổ biến mang ý nghĩa khác nhau rõ rệt: khi đặt $w_1 > w_0$ (hàm mất mát nhạy chi phí), mô hình phạt nặng hơn sai số bỏ sót (\emph{False Negative}) nhưng đồng thời làm dịch chuyển điểm logit lên $+\ln(w_1/w_0)$, phá vỡ hiệu chuẩn xác suất hậu nghiệm; ngược lại, khi sử dụng entropy chéo chuẩn ($w_1 = w_0 = 1$), xác suất đầu ra $\hat{p}_i$ bảo toàn trung thực phân phối tiên nghiệm thực tế của dữ liệu, tạo tiền đề lý tưởng để áp dụng chiến lược dịch chuyển ngưỡng quyết định hậu xử lý ở Mục dưới đây.
+
+\subsection{Lấy mẫu láng giềng theo lô nhỏ (\texttt{NeighborLoader}) và Chuẩn hóa theo lô}
+Khác với các mô hình tổng hợp cố định có thể đưa toàn bộ đồ thị vào một lượt lan truyền thuận duy nhất ở quy mô trung bình, \texttt{GAT} và \texttt{GATv2} phải tính và lưu trữ trong đồ thị đạo hàm tự động (\emph{autograd}) các điểm chú ý cho từng cạnh nhân với số đầu chú ý $K$. Trên các mạng xã hội dày đặc có hàng triệu cạnh, huấn luyện toàn đồ thị (\emph{full-batch}) dễ gây tràn bộ nhớ GPU và kéo dài thời gian hội tụ \cite{broadwater2023gnn}.
+
+Để giải quyết vấn đề khả năng mở rộng, cơ chế \emph{lấy mẫu láng giềng theo lô nhỏ} (\texttt{NeighborLoader}) được sử dụng rộng rãi trong PyTorch Geometric: với mỗi lô gồm $B$ nút mục tiêu, bộ lấy mẫu chỉ chọn ngẫu nhiên tối đa $s_1$ láng giềng ở bước nhảy thứ nhất và $s_2$ láng giềng ở bước nhảy thứ hai để dựng đồ thị tính toán cục bộ \cite{broadwater2023gnn}. Cách tiếp cận này kiểm soát chặt chẽ hiện tượng bùng nổ lân cận (\emph{neighborhood explosion}) trên các mạng xã hội có nút bậc cao. Khi chuyển sang huấn luyện theo lô nhỏ, phân phối đặc trưng ẩn giữa các lô có thể dao động mạnh; vì vậy tầng \emph{Chuẩn hóa theo lô} (\texttt{BatchNorm1d}) thường được chèn ngay sau tầng tích chập chú ý ẩn nhằm đưa đầu ra về trung bình $0$ và phương sai $1$, giúp ổn định quá trình tối ưu và tăng tốc độ hội tụ \cite{broadwater2023gnn}.
+
+\subsection{Chiến lược dịch chuyển ngưỡng quyết định (\emph{Threshold Moving})}
+Sau khi hoàn tất huấn luyện, mô hình GNN xuất ra xác suất liên tục $\hat{p}_i \in [0, 1]$ cho mỗi bài đánh giá. Để chuyển từ xác suất sang nhãn nhị phân $\hat{y}_i = \mathbb{I}[\hat{p}_i \ge \tau]$, việc mặc định sử dụng ngưỡng $\tau = 0{,}50$ chỉ tối ưu khi hai lớp cân bằng. Dưới điều kiện mất cân bằng lớp nghiêm trọng với hàm mất mát entropy chéo chuẩn ($w_1 = w_0 = 1$), phân phối xác suất đầu ra bám sát tỷ lệ nền thấp của lớp thiểu số, khiến ranh giới quyết định tối ưu dịch chuyển xuống thấp hơn đáng kể so với $0{,}50$.
+
+Do đó, chiến lược \emph{tối ưu ngưỡng quyết định hậu xử lý} (\emph{Threshold Moving}) được áp dụng bằng cách quét lưới các giá trị ngưỡng ứng viên $\tau \in [0{,}05,\, 0{,}95]$ và chọn ngưỡng tối ưu $\tau^*$ cực đại hóa chỉ số \texttt{Macro-F1} \textbf{duy nhất trên tập kiểm định} $\mathcal{V}_{\text{val}}$:
+\begin{equation}
+    \tau^* = \arg\max_{\tau \in [0{,}05,\, 0{,}95]} \operatorname{Macro\text{-}F1}\!\left(\mathbf{y}_{\text{val}},\, \mathbb{I}[\hat{\mathbf{p}}_{\text{val}} \ge \tau]\right).
+    \label{eq:threshold_moving}
+\end{equation}
+Ngưỡng $\tau^*$ sau khi cố định sẽ được áp dụng một lần duy nhất trên tập kiểm tra $\mathcal{V}_{\text{test}}$, bảo đảm đánh giá khách quan và loại bỏ hoàn toàn nguy cơ rò rỉ dữ liệu (\emph{data leakage}). Cần lưu ý rằng ngưỡng $\tau$ hoàn toàn không tham gia vào vòng lặp huấn luyện trên $\mathcal{V}_{\text{train}}$, bởi hàm mất mát entropy chéo (phương trình~\eqref{eq:weighted_bce}) tối ưu trực tiếp trên xác suất liên tục khả vi $\hat{p}_i \in (0, 1)$, trong khi phép cắt ngưỡng $\mathbb{I}[\hat{p}_i \ge \tau]$ là hàm bậc thang có đạo hàm bằng $0$ ở mọi nơi nên không thể lan truyền ngược đạo hàm. Ngoài ra, việc chỉ tìm $\tau^*$ hậu xử lý trên $\mathcal{V}_{\text{val}}$ thay vì trên $\mathcal{V}_{\text{train}}$ giúp tránh hiện tượng phân phối xác suất tự tin quá mức (\emph{overconfident}) của mô hình trên dữ liệu đã học, qua đó giữ được khả năng tổng quát hóa khi triển khai trên tập kiểm tra.
+
+\subsection{Hệ thống độ đo đánh giá cho bài toán phân lớp mất cân bằng}
+\label{sec:imbalanced_metrics}
+Trong các bài toán phát hiện bất thường và gian lận trên mạng xã hội, nơi lớp dương tính (gian lận) chỉ chiếm tỷ lệ thiểu số, thước đo \emph{độ chính xác tổng thể} (\emph{Accuracy}) trở nên lệch lạc vì một mô hình tầm thường luôn dự đoán toàn bộ mẫu thuộc lớp đa số vẫn đạt điểm số rất cao nhưng hoàn toàn vô dụng trong thực tiễn. Do đó, lý thuyết học máy trên dữ liệu mất cân bằng khuyến nghị kết hợp hai nhóm độ đo bổ trợ nhau: nhóm \emph{độc lập ngưỡng} (đánh giá năng lực xếp hạng xác suất $\hat{p}_i$) và nhóm \emph{phụ thuộc ngưỡng} (đánh giá chất lượng quyết định nhị phân tại ngưỡng $\tau$) \cite{rayana2015collective, broadwater2023gnn, liu2021pcgnn}.
+
+Ký hiệu bốn thành phần của ma trận nhầm lẫn (\emph{confusion matrix}) lần lượt là $\text{TP}$ (dương tính thật), $\text{FP}$ (dương tính giả), $\text{FN}$ (âm tính giả) và $\text{TN}$ (âm tính thật). Bốn độ đo chuẩn mực được định nghĩa hình thức như sau:
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt, topsep=4pt]
+    \item \textbf{Diện tích dưới đường cong ROC (\texttt{ROC-AUC}):} Đánh giá năng lực xếp hạng xác suất độc lập ngưỡng dựa trên sự đánh đổi giữa tỷ lệ dương tính thật ($\text{TPR}$, hay độ phủ \emph{Recall}) và tỷ lệ dương tính giả ($\text{FPR}$):
+    \begin{equation}
+        \begin{aligned}
+            \text{TPR} &= \frac{\text{TP}}{\text{TP} + \text{FN}}, \qquad \text{FPR} = \frac{\text{FP}}{\text{FP} + \text{TN}}, \\
+            \text{ROC-AUC} &= \int_{0}^{1} \text{TPR}(\text{FPR}) \, \mathrm{d}(\text{FPR}).
+        \end{aligned}
+        \label{eq:metric_rocauc}
+    \end{equation}
+    \item \textbf{Diện tích dưới đường cong Precision--Recall (\texttt{PR-AUC} / \emph{Average Precision}):} Đặc biệt nhạy với hiệu năng trên lớp thiểu số vì công thức hoàn toàn không sử dụng đại lượng $\text{TN}$ vốn rất lớn trong dữ liệu mất cân bằng:
+    \begin{equation}
+        \begin{aligned}
+            \text{Precision} &= \frac{\text{TP}}{\text{TP} + \text{FP}}, \qquad \text{Recall} = \text{TPR}, \\
+            \text{PR-AUC} &= \int_{0}^{1} \text{Precision}(\text{Recall}) \, \mathrm{d}(\text{Recall}).
+        \end{aligned}
+        \label{eq:metric_prauc}
+    \end{equation}
+    \item \textbf{Chỉ số \texttt{Macro-F1}:} Tính trung bình cộng không trọng số của điểm điều hòa $F_1$ trên cả hai lớp bình thường ($c = 0$) và bất thường ($c = 1$), bảo đảm lớp thiểu số có vai trò ngang bằng lớp đa số tại ngưỡng quyết định $\tau$:
+    \begin{equation}
+        F_{1, c} = \frac{2 \cdot \text{Precision}_c \cdot \text{Recall}_c}{\text{Precision}_c + \text{Recall}_c}, \qquad \text{Macro-F1} = \frac{F_{1, 0} + F_{1, 1}}{2}.
+        \label{eq:metric_macrof1}
+    \end{equation}
+    \item \textbf{Trung bình nhân độ nhạy và độ đặc hiệu (\texttt{GMean}):} Đo mức độ cân bằng hình học giữa khả năng phát hiện đúng mẫu bất thường ($\text{TPR}$) và khả năng giữ đúng mẫu bình thường ($\text{TNR}$):
+    \begin{equation}
+        \text{TNR} = \frac{\text{TN}}{\text{TN} + \text{FP}}, \qquad \text{GMean} = \sqrt{\text{TPR} \times \text{TNR}}.
+        \label{eq:metric_gmean}
+    \end{equation}
+\end{enumerate}
+
+Để làm rõ tính bổ trợ lẫn nhau giữa hai nhóm thước đo độc lập ngưỡng và phụ thuộc ngưỡng trước khi áp dụng vào bài toán thực tế, Bảng~\ref{tab:metrics_comparison} tổng hợp đặc tính, ưu điểm và vai trò sử dụng của cả bốn độ đo trên dữ liệu mất cân bằng.
+
+\begin{table}[H]
+\centering
+\caption{So sánh đặc tính và vai trò của bốn độ đo đánh giá trên dữ liệu mất cân bằng lớp}
+\label{tab:metrics_comparison}
+\renewcommand{\arraystretch}{1.22}
+\small
+\begin{tabularx}{\textwidth}{l c >{\RaggedRight\arraybackslash}X >{\RaggedRight\arraybackslash}X}
+\toprule
+\textbf{Độ đo} & \textbf{Nhóm} & \textbf{Ưu điểm cốt lõi} & \textbf{Vai trò trong đánh giá gian lận} \\
+\midrule
+\texttt{ROC-AUC} & Độc lập $\tau$ & Đánh giá chất lượng xếp hạng toàn cục trên mọi ngưỡng. & Đối sánh chuẩn hóa với các nghiên cứu gốc trên đồ thị đánh giá. \\
+\texttt{PR-AUC} & Độc lập $\tau$ & Không phụ thuộc $\text{TN}$; rất nhạy với lớp gian lận thiểu số. & Tiêu chí chọn mô hình tốt nhất (\emph{best checkpoint}) trên tập kiểm định. \\
+\texttt{Macro-F1} & Phụ thuộc $\tau$ & Cân bằng trọng số giữa lớp bình thường và lớp gian lận. & Hàm mục tiêu tối ưu ngưỡng quyết định $\tau^*$ trên tập kiểm định. \\
+\texttt{GMean} & Phụ thuộc $\tau$ & Đo trung bình hình học giữa $\text{TPR}$ và $\text{TNR}$. & Kiểm chứng mô hình không suy biến sang đoán toàn lớp đa số. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section[Khả năng giải thích cho Mạng nơ-ron đồ thị]{Khả năng giải thích cho Mạng nơ-ron đồ thị (\emph{GNN Explainability})}
+\label{sec:gnn_explainability}
+
+Trong bài toán phát hiện gian lận đánh giá, việc chỉ đạt độ chính xác xếp hạng cao chưa đủ để triển khai thực tế: đội ngũ kiểm duyệt cần biết \emph{vì sao} một bài đánh giá bị gắn cờ gian lận (do đặc trưng hành vi nội tại hay do liên kết với các tài khoản đáng ngờ lân cận). Trên nền tảng PyTorch Geometric (\texttt{torch\_geometric.explain}), khung đánh giá có hệ thống \emph{GraphFramEx} \cite{amara2022graphframex} chuẩn hóa bài toán giải thích mức thể hiện (\emph{instance-level explanation}) cho một nút mục tiêu $v_i$ thành việc tìm đồ thị con giải thích nhỏ gọn $G_S \subseteq G_C$ (trích xuất từ đồ thị tính toán $L$-hop cục bộ $G_C$) thông qua cặp mặt nạ đặc trưng nút $\mathbf{M}_X \in [0, 1]^{|V_C| \times d}$ và mặt nạ cạnh $\mathbf{M}_E \in [0, 1]^{|E_C|}$.
+
+\subsection{Ba nhóm thuật toán giải thích trên đồ thị}
+Để kiểm chứng chéo cả cơ chế nội tại lẫn ảnh hưởng nhân quả hậu nghiệm, thực nghiệm đối sánh ba thuật toán tiêu biểu trong \texttt{torch\_geometric.explain}:
+\begin{itemize}[leftmargin=1.8em, itemsep=2pt, topsep=4pt]
+    \item \textbf{\texttt{AttentionExplainer} (Giải thích nội tại từ trọng số chú ý):} Khai thác trực tiếp các hệ số chú ý $\alpha_{ij}^{(l,k)}$ mà các tầng \texttt{GATConv} và \texttt{GATv2Conv} đã học trong quá trình lan truyền thuận, sau đó tổng hợp qua các tầng và các đầu chú ý (chẳng hạn lấy trung bình) để tạo mặt nạ cạnh $\mathbf{M}_E$. Phương pháp này có chi phí tính toán thấp và phản ánh trực tiếp cách mô hình phân bổ sự chú ý lên từng quan hệ lân cận.
+    \item \textbf{\texttt{GNNExplainer} (Giải thích hậu nghiệm tối ưu thông tin tương hỗ):} Được đề xuất bởi Ying và cộng sự \cite{ying2019gnnexplainer}, \texttt{GNNExplainer} coi mô hình GNN đã huấn luyện là hộp đen khả vi và học đồng thời mặt nạ cạnh $\mathbf{M}_E$ cùng mặt nạ đặc trưng $\mathbf{M}_X$ nhằm cực đại hóa thông tin tương hỗ (\emph{mutual information}) giữa dự đoán gốc của mô hình $Y$ và đồ thị con được giữ lại $(G_S, X_S)$:
+    \begin{equation}
+        \max_{G_S,\, X_S} \; \mathrm{MI}\!\left(Y,\, (G_S, X_S)\right) = H(Y) - H\!\left(Y \mid G = G_S,\, X = X_S\right),
+        \label{eq:gnnexplainer_mi}
+    \end{equation}
+    trong đó $H(\cdot)$ là entropy Shannon. Vì $H(Y)$ cố định đối với mô hình đã huấn luyện, bài toán quy về tối thiểu hóa entropy có điều kiện kèm điều chuẩn kích thước và độ sắc nét của mặt nạ.
+    \item \textbf{\texttt{DummyExplainer} (Mốc đối chứng ngẫu nhiên):} Sinh mặt nạ cạnh ngẫu nhiên từ phân phối đều $U(0, 1)$ mà không sử dụng trọng số mô hình, đóng vai trò đường cơ sở kiểm chứng (\emph{sanity-check baseline}) tương tự mốc ngẫu nhiên $0{,}50$ của \texttt{ROC-AUC}.
+\end{itemize}
+
+\subsection{Hệ thống độ đo đánh giá chất lượng lời giải thích}
+Theo khung chuẩn hóa \emph{GraphFramEx} \cite{amara2022graphframex}, chất lượng của một lời giải thích mô hình (\emph{model explanation}) trên tập $N$ nút kiểm tra được định lượng qua bốn thước đo:
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt, topsep=4pt]
+    \item \textbf{Độ trung thực dương ($\mathrm{Fid}_+$) và Độ trung thực âm ($\mathrm{Fid}_-$):} Ký hiệu $\hat{y}_i$ là nhãn dự đoán của mô hình trên đồ thị tính toán gốc $G_C$, $\hat{y}_i^{G_S}$ là dự đoán khi \emph{chỉ giữ lại} đồ thị con giải thích $G_S$, và $\hat{y}_i^{G_{C \setminus S}}$ là dự đoán khi \emph{loại bỏ} $G_S$ khỏi $G_C$:
+    \begin{equation}
+        \mathrm{Fid}_{+} = 1 - \frac{1}{N} \sum_{i=1}^{N} \mathbb{I}\!\left(\hat{y}_i^{G_{C \setminus S}} = \hat{y}_i\right), \qquad
+        \mathrm{Fid}_{-} = 1 - \frac{1}{N} \sum_{i=1}^{N} \mathbb{I}\!\left(\hat{y}_i^{G_S} = \hat{y}_i\right).
+        \label{eq:explain_fidelity}
+    \end{equation}
+    Một lời giải thích tốt cần đạt $\mathrm{Fid}_+$ \emph{cao} (loại bỏ cạnh giải thích làm đổi dự đoán -- tính cần thiết) và $\mathrm{Fid}_-$ \emph{thấp} (chỉ giữ lại cạnh giải thích vẫn bảo toàn dự đoán -- tính đầy đủ).
+    \item \textbf{Chỉ số tổng hợp \texttt{Characterization Score}:} Trung bình điều hòa cân bằng giữa tính cần thiết ($\mathrm{Fid}_+$) và tính đầy đủ ($1 - \mathrm{Fid}_-$) với $w_+ = w_- = 0{,}5$:
+    \begin{equation}
+        \mathrm{CharScore} = \frac{w_+ + w_-}{\dfrac{w_+}{\mathrm{Fid}_+} + \dfrac{w_-}{1 - \mathrm{Fid}_-}}.
+        \label{eq:explain_charscore}
+    \end{equation}
+    \item \textbf{Độ bất trung thực (\texttt{Unfaithfulness} / \texttt{GEF}):} Đo độ lệch phân phối xác suất liên tục sau \texttt{Softmax} giữa đồ thị gốc $\mathbf{p}_i$ và đồ thị con giải thích $\hat{\mathbf{p}}_i$ qua phân kỳ Kullback--Leibler (giá trị càng nhỏ lời giải thích càng trung thực):
+    \begin{equation}
+        \mathrm{GEF}(\mathbf{p}_i, \hat{\mathbf{p}}_i) = 1 - \exp\!\left(-\,\mathrm{KL}(\mathbf{p}_i \,\|\, \hat{\mathbf{p}}_i)\right).
+        \label{eq:explain_unfaithfulness}
+    \end{equation}
+\end{enumerate}
+
+Tổng kết lại, Chương~2 đã xây dựng hoàn chỉnh nền tảng lý thuyết từ biểu diễn đồ thị, tính đẳng biến hoán vị, khung truyền thông điệp, cơ chế chú ý tĩnh (\texttt{GAT}) và chú ý động (\texttt{GATv2}), quy trình xử lý dữ liệu mất cân bằng đến khung giải thích mô hình \emph{GNN Explainability}. Trên cơ sở lý thuyết này, Chương~\ref{chap:du_lieu_yelpchi} sẽ giới thiệu và phân tích khám phá sâu bộ dữ liệu chuẩn \texttt{YelpChi} trước khi tiến hành hiện thực mô hình.
