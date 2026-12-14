@@ -1,0 +1,411 @@
+\chapter{Giới thiệu về bộ dữ liệu YelpChi}
+\label{chap:du_lieu_yelpchi}
+
+Hiểu rõ nguồn gốc dữ liệu, cách thức các tác giả tiền nhiệm trích xuất đặc trưng và cấu trúc liên kết ẩn bên trong mạng lưới là tiền đề quan trọng để thiết kế và diễn giải mô hình Mạng nơ-ron đồ thị. Chương này trình bày mạch lạc hành trình chuyển hóa bộ dữ liệu chuẩn \texttt{YelpChi} từ nguồn gốc hình thành và dữ liệu văn bản thô (Mục~\ref{sec:lich_su_yelpchi}), qua quy trình tiền xử lý và hệ thống $32$ đặc trưng hành vi -- ngôn ngữ (Mục~\ref{sec:tien_xu_ly_15kdd}), đến hai hướng mô hình hóa thành đồ thị đồng nhất và không đồng nhất (Mục~\ref{sec:mo_hinh_hoa_do_thi}). Trên nền tảng đó, nhóm tiến hành phân tích khám phá định lượng độc lập cả cấu trúc tô-pô đồ thị (Mục~\ref{sec:eda_do_thi}) lẫn phân bố $32$ thuộc tính nút (Mục~\ref{sec:eda_dac_trung}), tạo cơ sở trực tiếp cho thiết kế kiến trúc thực nghiệm ở Chương~\ref{chap:thuc_nghiem}.
+
+\section{Lịch sử hình thành và nguồn gốc bộ dữ liệu YelpChi}
+\label{sec:lich_su_yelpchi}
+
+Bộ dữ liệu \texttt{YelpChi} bắt nguồn từ nền tảng đánh giá trực tuyến Yelp.com -- nơi người tiêu dùng chia sẻ nhận xét và chấm điểm xếp hạng ($1\star$--$5\star$) cho các nhà hàng, khách sạn và dịch vụ địa phương. Trong công trình nền tảng tại hội nghị ACM SIGKDD năm 2015, Rayana và Akoglu \cite{rayana2015collective} đã thu thập và chuẩn hóa họ ba bộ dữ liệu phát hiện gian lận đánh giá quy mô lớn từ Yelp gồm: \texttt{YelpChi} (các nhà hàng và khách sạn tại thành phố Chicago), \texttt{YelpNYC} ($359.052$ bài đánh giá nhà hàng tại thành phố New York) và \texttt{YelpZip} ($608.598$ bài đánh giá trải rộng theo mã bưu chính vùng Đông Bắc Hoa Kỳ). Toàn bộ họ bộ dữ liệu này hiện được lưu trữ công khai cho cộng đồng nghiên cứu trên kho dữ liệu khoa học \emph{Science Data Bank} (\texttt{SciDB}) \cite{liu2024yelpscidb}.
+
+Thách thức lớn nhất trong lịch sử nghiên cứu phát hiện gian lận đánh giá (\emph{opinion spam}) là xây dựng tập nhãn chuẩn quy mô lớn, bởi việc thuê chuyên gia đọc thủ công từng nhận xét vừa tốn kém vừa dễ sai lệch. Rayana và Akoglu giải quyết bài toán này bằng cách khai thác trực tiếp kết quả từ bộ lọc chống gian lận thương mại của chính Yelp.com \cite{rayana2015collective}:
+\begin{itemize}[leftmargin=1.8em, itemsep=2pt, topsep=4pt]
+    \item Các bài đánh giá \emph{được khuyến nghị} (\emph{recommended reviews}) -- vượt qua bộ lọc tin cậy và hiển thị công khai trên trang doanh nghiệp -- được gán nhãn \textbf{bình thường} ($y = 0$).
+    \item Các bài đánh giá \emph{bị lọc} (\emph{filtered/unrecommended reviews}) -- bị hệ thống Yelp đưa xuống mục ẩn ở cuối trang do có dấu hiệu giả mạo -- được gán nhãn \textbf{gian lận} ($y = 1$).
+\end{itemize}
+Do thuật toán lọc thương mại của Yelp không công khai mã nguồn, các tác giả gọi nguồn nhãn này là \emph{nhãn bán chuẩn} (\emph{near-ground-truth}); dù vẫn có thể tồn tại sai số nhất định, nhiều đánh giá độc lập đã xác nhận bộ lọc của Yelp đạt độ tin cậy cao trong thực tiễn và trở thành thước đo tiêu chuẩn của lĩnh vực \cite{rayana2015collective}.
+
+Giữa ba bộ dữ liệu thuộc họ Yelp nói trên, nhóm lựa chọn \textbf{\texttt{YelpChi}} (phân nhánh nhà hàng gồm $45.954$ bài đánh giá, tỷ lệ gian lận $14{,}53\%$, đóng gói dưới dạng tệp đồ thị tiền xử lý \texttt{YelpChi.mat} từ kho \texttt{SciDB} \cite{liu2024yelpscidb}) làm bộ dữ liệu thực nghiệm chính vì hai lý do: thứ nhất, quy mô của \texttt{YelpChi} đủ lớn để bộc lộ đầy đủ các thách thức đặc thù của mạng xã hội (mất cân bằng lớp, mật độ cục bộ cao, ngụy trang quan hệ) nhưng vẫn phù hợp để phân tích khám phá sâu và huấn luyện nhiều biến thể GNN trên phần cứng GPU phổ thông; thứ hai, \texttt{YelpChi.mat} chính là bộ dữ liệu chuẩn được sử dụng trực tiếp trong giáo trình thực hành \emph{Graph Neural Networks in Action} \cite{broadwater2023gnn} và các nghiên cứu phát hiện gian lận trên đồ thị như \texttt{PC-GNN} \cite{liu2021pcgnn}, giúp kết quả của nhóm dễ dàng đối sánh khoa học.
+
+Vì phiên bản đồ thị \texttt{YelpChi.mat} đã ẩn danh mã định danh và lược bỏ văn bản gốc sau khi trích xuất đặc trưng số, Bảng~\ref{tab:raw_review_samples} trích dẫn sáu bài đánh giá ngôn ngữ tự nhiên thực tế (từ $1\star$ đến $5\star$, gồm cả bài được khuyến nghị và bài bị lọc) từ tập văn bản đồng hành \texttt{YelpNYC} trong cùng họ dữ liệu Yelp trên ScienceDB \cite{liu2024yelpscidb} nhằm minh họa diện mạo của dữ liệu thô ban đầu.
+
+% --- BẢNG 3.1: Ví dụ bài đánh giá ngôn ngữ tự nhiên gốc ---
+\begin{table}[tbp]
+\centering
+\caption{Một số mẫu bài đánh giá ngôn ngữ tự nhiên gốc theo mức điểm sao và trạng thái lọc (trích từ tập văn bản đồng hành \texttt{YelpNYC} trong họ dữ liệu Yelp trên ScienceDB \cite{liu2024yelpscidb})}
+\label{tab:raw_review_samples}
+\renewcommand{\arraystretch}{1.2}
+\footnotesize
+\begin{tabularx}{\textwidth}{c c c l >{\RaggedRight\arraybackslash}X}
+\toprule
+\textbf{Mã bài} & \textbf{Cơ sở} & \textbf{Sao} & \textbf{Nhãn lọc Yelp} & \textbf{Trích đoạn nội dung bài đánh giá gốc (tiếng Anh)} \\
+\midrule
+\texttt{\#2557} & \texttt{ID 7} & $1\star$ & Bị lọc (Gian lận) & \textit{``I have to say I didn't actually eat here so the food could be good, but when I called to ask for a reservation they said to call back later and hung up on me...''} \\
+\texttt{\#955}  & \texttt{ID 0} & $2\star$ & Khuyến nghị (Hợp lệ) & \textit{``Been meaning to try this place for a while-highly recommended by a friend. Had the tuna sandwich...good but got TERRIBLY SICK after word. Also, sage tea was nice.''} \\
+\texttt{\#923}  & \texttt{ID 0} & $3\star$ & Bị lọc (Gian lận) & \textit{``The food at snack is a selection of popular Greek dishes. The appetizer tray is good as is the Greek salad. We were underwhelmed with the main courses...''} \\
+\texttt{\#944}  & \texttt{ID 0} & $4\star$ & Khuyến nghị (Hợp lệ) & \textit{``Needed a quick bite and stopped here because of the reviews. It's really cute and small inside. Had the roasted sandwich and it was good. Service was very friendly, too.''} \\
+\texttt{\#938}  & \texttt{ID 0} & $5\star$ & Khuyến nghị (Hợp lệ) & \textit{``I had the braised lamb sandwich and was one of the best sandwiches of my life. Do yourself a favour and try this place! Friendly service and cosy atmosphere.''} \\
+\texttt{\#932}  & \texttt{ID 0} & $5\star$ & Bị lọc (Gian lận) & \textit{``Stopped in for lunch today and couldn't believe how delicious everything was! My boyfriend and I shared an avgolemono soup, lamb sandwich, spanakoptikia and baklava...''} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Quan sát các ví dụ tại Bảng~\ref{tab:raw_review_samples} cho thấy một thực tế đáng chú ý: xét riêng bề mặt ngôn từ, nhiều bài đánh giá bị Yelp lọc là gian lận (như bài \texttt{\#923} chấm $3\star$ hay bài \texttt{\#932} chấm $5\star$) vẫn được viết trôi chảy, tự nhiên và liệt kê tên món ăn cụ thể không thua kém các bài hợp lệ (\texttt{\#944}, \texttt{\#938}). Chính vì nội dung văn bản đơn lẻ rất dễ bị kẻ gian lận bắt chước tinh vi, các tác giả đi trước đã phải xây dựng một quy trình tiền xử lý bài bản nhằm trích xuất hệ thống đặc trưng hành vi -- ngôn ngữ đa tầng từ siêu dữ liệu gốc trước khi đưa vào mô hình học máy \cite{rayana2015collective, broadwater2023gnn}.
+
+\section{Tiền xử lý và trích xuất đặc trưng dữ liệu}
+\label{sec:tien_xu_ly_15kdd}
+
+Do bài tập lớn kế thừa trực tiếp tệp dữ liệu đã tiền xử lý \texttt{YelpChi.mat}, việc nắm vững phương pháp các tác giả tiền nhiệm đã chuyển hóa văn bản và siêu dữ liệu thô thành bộ $32$ đặc trưng số chuẩn hóa là bước thiết yếu để diễn giải đúng kết quả phân tích khám phá và hiệu năng mô hình ở các phần sau.
+
+\subsection{Quy trình tiền xử lý và chuẩn hóa thang đo bằng CDF}
+Từ tập dữ liệu thô gồm nội dung văn bản, điểm số sao ($1\star$--$5\star$), mốc thời gian đăng bài và mối quan hệ giữa người dùng với cơ sở kinh doanh, quy trình tiền xử lý do Rayana và Akoglu \cite{rayana2015collective} thiết lập và các nghiên cứu GNN kế tiếp chuẩn hóa \cite{liu2021pcgnn, broadwater2023gnn} trải qua ba công đoạn chính:
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt, topsep=4pt]
+    \item \textbf{Trích xuất đặc trưng đa tầng theo hai nhóm ngữ nghĩa:} Từ siêu dữ liệu gốc, các tác giả tính toán tập thuộc tính bao phủ đồng thời ba thực thể liên quan đến mỗi bài đánh giá gồm \emph{cấp bài đánh giá} (\emph{review-level}), \emph{cấp người dùng} (\emph{reviewer-level}) và \emph{cấp cơ sở kinh doanh} (\emph{business-level}). Trên mỗi cấp, các đặc trưng chia làm hai nhóm: \emph{nhóm đặc trưng hành vi} (\emph{behavioral}) phản ánh nhịp độ đăng bài, độ bùng nổ thời gian và quy luật chấm điểm sao; và \emph{nhóm đặc trưng ngôn ngữ} (\emph{text-based}) phản ánh phong cách viết văn bản (độ dài, tỷ lệ đại từ, chữ viết hoa, mức độ chủ quan). Mỗi đặc trưng đều gắn một định hướng nghi ngờ tường minh: ký hiệu \textbf{H} (\emph{High}) cho biết giá trị càng cao càng nghiêng về gian lận, còn ký hiệu \textbf{L} (\emph{Low}) cho biết giá trị càng thấp càng đáng ngờ \cite{rayana2015collective}.
+    \item \textbf{Hợp nhất thang đo bằng hàm phân phối tích lũy thực nghiệm (CDF):} Các đặc trưng thô tồn tại trên những đơn vị và biên độ hoàn toàn khác biệt -- độ dài văn bản có thể lên tới hàng trăm từ, độ lệch điểm sao nằm trong $[0, 4]$, trong khi các biến chỉ báo chỉ nhận giá trị nhị phân $\{0, 1\}$. Để đưa toàn bộ thuộc tính về cùng thang đo phi tham số mà không chịu ảnh hưởng bởi các điểm ngoại lai cực trị, Rayana và Akoglu \cite{rayana2015collective} biến đổi mỗi giá trị quan sát $x_{li}$ của đặc trưng thứ $l$ tại nút $i$ thông qua hàm phân phối tích lũy thực nghiệm:
+    \begin{equation}
+        f(x_{li}) =
+        \begin{cases}
+            1 - P(X_l \le x_{li}), & \text{nếu đặc trưng } l \text{ có chiều nghi ngờ cao (H)}, \\[4pt]
+            P(X_l \le x_{li}),     & \text{nếu đặc trưng } l \text{ có chiều nghi ngờ thấp (L)}.
+        \end{cases}
+        \label{eq:cdf_transform}
+    \end{equation}
+    Trong phiên bản \texttt{YelpChi.mat} đóng gói cho cộng đồng GNN \cite{broadwater2023gnn, liu2021pcgnn}, toàn bộ $32$ đặc trưng chọn lọc tiếp tục được chuẩn hóa về đoạn $[0, 1]$ và ẩn danh hoàn toàn mã người dùng, mã nhà hàng gốc nhằm bảo vệ quyền riêng tư.
+    \item \textbf{Đóng gói cấu trúc dữ liệu dạng ma trận thưa:} Tệp \texttt{YelpChi.mat} lưu trữ dữ liệu dưới định dạng ma trận thưa MATLAB, có thể nạp trực tiếp trong Python qua \texttt{scipy.io.loadmat} gồm ma trận đặc trưng \texttt{features} ($45.954 \times 32$), véc-tơ nhãn \texttt{label} ($45.954$) và bốn ma trận kề (\texttt{net\_rur}, \texttt{net\_rtr}, \texttt{net\_rsr}, \texttt{homo}) biểu diễn các liên kết giữa các bài đánh giá.
+\end{enumerate}
+
+\subsection{Hệ thống 32 đặc trưng hành vi -- ngôn ngữ và cơ sở toán học}
+Trong tổng số $32$ đặc trưng của mỗi bài đánh giá trên \texttt{YelpChi.mat}, có $15$ đặc trưng mô tả trực tiếp bản thân bài viết, $9$ đặc trưng tổng hợp lịch sử của người viết bài và $8$ đặc trưng tổng hợp hồ sơ của cơ sở kinh doanh được đánh giá \cite{rayana2015collective, broadwater2023gnn}. Đáng chú ý, hai cấp người dùng (\texttt{\_user}) và cơ sở kinh doanh (\texttt{\_prod}) dùng chung $8$ định nghĩa thuộc tính tổng hợp ($7$ hành vi và $1$ ngôn ngữ), riêng đặc trưng độ bùng nổ hoạt động (\texttt{BST\_user}) chỉ áp dụng ở cấp người dùng. Toàn bộ ý nghĩa và chiều nghi ngờ (H/L) của đủ $32$ đặc trưng được hệ thống hóa tại Bảng~\ref{tab:full_32_features}.
+
+% --- BẢNG 3.2: Danh mục đầy đủ toàn bộ 32 đặc trưng trên YelpChi.mat ---
+\begin{table}[tbp]
+\centering
+\caption{Danh mục đầy đủ ý nghĩa, phân loại và chiều nghi ngờ gian lận (H/L) của $32$ đặc trưng trong bộ dữ liệu YelpChi \cite{rayana2015collective, broadwater2023gnn}}
+\label{tab:full_32_features}
+\renewcommand{\arraystretch}{1.12}
+\scriptsize
+\begin{tabularx}{\textwidth}{l c c >{\RaggedRight\arraybackslash}X}
+\toprule
+\textbf{Mã đặc trưng} & \textbf{Loại} & \textbf{H/L} & \textbf{Ý nghĩa và trực giác phát hiện gian lận} \\
+\midrule
+\multicolumn{4}{l}{\textbf{Nhóm 1: 15 đặc trưng cấp Bài đánh giá (\emph{Review-level})}} \\
+\texttt{Rank} & Hành vi & L & Thứ tự xuất hiện theo thời gian của bài đánh giá tại cơ sở; bài đăng rất sớm đáng ngờ. \\
+\texttt{RD} & Hành vi & H & Độ lệch tuyệt đối điểm sao của bài đánh giá so với điểm trung bình cơ sở (phương trình~\eqref{eq:feat_rd}). \\
+\texttt{EXT} & Hành vi & H & Chỉ báo điểm sao cực đoan ($4$--$5\star$ hoặc cực trị) thường gặp ở đánh giá nâng/hạ điểm. \\
+\texttt{DEV} & Hành vi & H & Độ lệch điểm sao vượt ngưỡng (\emph{Thresholded rating deviation}); lệch lớn đáng ngờ. \\
+\texttt{ETF} & Hành vi & H & Khung thời gian sớm (\emph{Early time frame}); bài xuất hiện quá sớm sau khi cơ sở mở trang. \\
+\texttt{ISR} & Hành vi & H & Chỉ báo tài khoản đơn lẻ (\emph{Is Singleton Review}); bằng $1$ nếu đây là bài duy nhất của tác giả. \\
+\texttt{PCW} & Ngôn ngữ & H & Tỷ lệ từ viết HOA toàn bộ (\emph{ALL-capital words}) dùng để nhấn mạnh cảm xúc thái quá. \\
+\texttt{PC} & Ngôn ngữ & H & Tỷ lệ ký tự viết hoa trên tổng số ký tự của bài đánh giá. \\
+\texttt{RL} & Ngôn ngữ & L & Độ dài bài đánh giá tính theo số từ; bài giả mạo thường ngắn gọn, ít chi tiết. \\
+\texttt{PP1} & Ngôn ngữ & L & Tỷ lệ đại từ nhân xưng ngôi thứ nhất (\textit{``I'', ``my''}); bài giả thường ít kể trải nghiệm cá nhân. \\
+\texttt{RES} & Ngôn ngữ & H & Tỷ lệ câu chứa dấu chấm than (\emph{exclamation sentences}) thể hiện sự tâng bốc/công kích. \\
+\texttt{SW} & Ngôn ngữ & H & Tỷ lệ từ ngữ mang sắc thái chủ quan xác định qua từ điển cảm xúc SentiWordNet. \\
+\texttt{OW} & Ngôn ngữ & L & Tỷ lệ từ ngữ mang sắc thái khách quan (SentiWordNet); giá trị thấp đáng ngờ. \\
+\texttt{DL\_u} & Ngôn ngữ & L & Độ dài mô tả dựa trên tập \emph{unigram}; giá trị thấp phản ánh vốn từ lặp lại, nghèo nàn. \\
+\texttt{DL\_b} & Ngôn ngữ & L & Độ dài mô tả dựa trên tập \emph{bigram}; giá trị thấp phản ánh cấu trúc câu rập khuôn. \\
+\midrule
+\multicolumn{4}{l}{\textbf{Nhóm 2 \& 3: 9 đặc trưng cấp Người dùng (\texttt{\_user}) và 8 đặc trưng cấp Cơ sở kinh doanh (\texttt{\_prod})}} \\
+\texttt{MNR\_user}, \texttt{MNR\_prod} & Hành vi & H & Số lượng bài đánh giá tối đa được đăng trong cùng một ngày của tài khoản / cơ sở. \\
+\texttt{PR\_user}, \texttt{PR\_prod} & Hành vi & H & Tỷ lệ bài đánh giá tích cực ($4$--$5\star$) của tài khoản / tại cơ sở kinh doanh. \\
+\texttt{NR\_user}, \texttt{NR\_prod} & Hành vi & H & Tỷ lệ bài đánh giá tiêu cực ($1$--$2\star$) của tài khoản / tại cơ sở kinh doanh. \\
+\texttt{avgRD\_user}, \texttt{avgRD\_prod} & Hành vi & H & Trung bình cộng độ lệch điểm sao tuyệt đối \texttt{RD} của tài khoản / cơ sở. \\
+\texttt{WRD\_user}, \texttt{WRD\_prod} & Hành vi & H & Độ lệch điểm sao có trọng số thời gian (phương trình~\eqref{eq:feat_wrd}), nhấn mạnh bài đăng sớm. \\
+\texttt{BST\_user} \textit{(chỉ cấp User)} & Hành vi & H & Mức độ bùng nổ hoạt động trong cửa sổ $28$ ngày (phương trình~\eqref{eq:feat_bst}). \\
+\texttt{ERD\_user}, \texttt{ERD\_prod} & Hành vi & L & Entropy Shannon của phân phối điểm sao $1$--$5\star$; entropy thấp do chấm lặp một mức sao. \\
+\texttt{ETG\_user}, \texttt{ETG\_prod} & Hành vi & L & Entropy Shannon của khoảng cách thời gian $\Delta t$ giữa các bài liên tiếp; thấp khi đăng theo đợt. \\
+\texttt{RL\_user}, \texttt{RL\_prod} & Ngôn ngữ & L & Độ dài trung bình (số từ) của toàn bộ các bài do tài khoản viết / thuộc về cơ sở. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Nhằm làm rõ hơn cơ sở định lượng đứng sau các đặc trưng hành vi quan trọng trong Bảng~\ref{tab:full_32_features}, ba đại lượng trọng yếu được định nghĩa tường minh theo Rayana và Akoglu \cite{rayana2015collective} như sau:
+\begin{itemize}[leftmargin=1.8em, itemsep=4pt, topsep=4pt]
+    \item \textbf{Độ lệch điểm sao tuyệt đối (\texttt{RD}):} Đo sai khác giữa điểm sao $r_{ij}$ mà người dùng $i$ chấm cho cơ sở $j$ so với trung bình toàn bộ tập bài đánh giá $E_{*j}$ của cơ sở đó:
+    \begin{equation}
+        |d_{ij}| = \left|\, r_{ij} - \operatorname{avg}_{e \in E_{*j}} r(e) \,\right|.
+        \label{eq:feat_rd}
+    \end{equation}
+    \item \textbf{Độ lệch điểm sao có trọng số thời gian (\texttt{WRD}):} Gán trọng số lớn hơn cho các bài xuất hiện sớm theo thứ hạng thời gian $t_{ij}$ tại cơ sở $j$ với hệ số suy giảm $\alpha = 1{,}5$:
+    \begin{equation}
+        x_{\text{WRD}}(i) = \frac{\sum_{e_{ij} \in E_{i*}} |d_{ij}| \, w_{ij}}{\sum_{e_{ij} \in E_{i*}} w_{ij}}, \qquad w_{ij} = \frac{1}{(t_{ij})^{\alpha}}.
+        \label{eq:feat_wrd}
+    \end{equation}
+    \item \textbf{Mức độ bùng nổ hoạt động (\texttt{BST\_user}):} Lượng hóa các tài khoản chỉ hoạt động ngắn hạn trong cửa sổ $\tau_{\text{bst}} = 28$ ngày tính từ bài đăng đầu tiên $F(i)$ đến bài cuối cùng $L(i)$:
+    \begin{equation}
+        x_{\text{BST}}(i) =
+        \begin{cases}
+            0, & \text{nếu } L(i) - F(i) > \tau_{\text{bst}}, \\[4pt]
+            1 - \dfrac{L(i) - F(i)}{\tau_{\text{bst}}}, & \text{ngược lại}.
+        \end{cases}
+        \label{eq:feat_bst}
+    \end{equation}
+\end{itemize}
+
+Mặc dù bộ $32$ đặc trưng này đã mã hóa khá phong phú cả hành vi lẫn ngôn ngữ, việc biểu diễn dữ liệu thuần túy dưới dạng bảng độc lập từng dòng lại bỏ qua hoàn toàn các mối liên hệ tương tác giữa những bài đánh giá có chung tác giả, chung thời điểm hoặc chung nhà hàng. Để tận dụng tín hiệu tập thể đó, bước tiếp theo là mô hình hóa bài toán thành cấu trúc đồ thị.
+
+\section{Mô hình hóa bài toán thành đồ thị}
+\label{sec:mo_hinh_hoa_do_thi}
+
+Chuyển hóa dữ liệu đánh giá trực tuyến thành cấu trúc đồ thị phù hợp là bước quyết định cách thông điệp nghi ngờ được lan truyền trong Mạng nơ-ron đồ thị \cite{nguyen2025gnn, broadwater2023gnn}.
+
+\subsection{Thiết kế đỉnh và cạnh từ dữ liệu bài đánh giá}
+Bài toán phân loại bài đánh giá giả mạo được hình thức hóa từ hai thành phần nguyên thủy:
+\begin{itemize}[leftmargin=1.8em, itemsep=2pt, topsep=4pt]
+    \item \textbf{Đỉnh ($\mathcal{V}$):} Mỗi bài đánh giá trở thành một đỉnh $v_i \in \mathcal{V}$ ($|\mathcal{V}| = 45.954$) mang véc-tơ $32$ đặc trưng chuẩn hóa $\mathbf{x}_i \in [0, 1]^{32}$ và nhãn nhị phân $y_i \in \{0, 1\}$.
+    \item \textbf{Cạnh ($\mathcal{E}$):} Kết nối hai bài đánh giá thông qua ba loại quan hệ ngữ cảnh: \textit{R-U-R} nối hai bài do cùng một tài khoản viết (nắm bắt hành vi nhất quán của người dùng), \textit{R-T-R} nối hai bài tại cùng một cơ sở trong cùng một tháng (nắm bắt các đợt tấn công bùng nổ theo thời gian), và \textit{R-S-R} nối hai bài tại cùng một cơ sở có cùng mức sao (nắm bắt sự đồng bộ nâng hoặc hạ điểm số) \cite{liu2021pcgnn, broadwater2023gnn}.
+\end{itemize}
+
+\subsection{Đồ thị đồng nhất và Đồ thị không đồng nhất}
+Từ tập đỉnh và ba loại cạnh trên, dữ liệu mở ra hai phương án biểu diễn đồ thị với những đánh đổi rõ rệt:
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt, topsep=4pt]
+    \item \textbf{Đồ thị đồng nhất (\emph{Homogeneous Graph}):} Hợp nhất cả ba tập cạnh thành một tập cạnh vô hướng duy nhất không phân biệt loại quan hệ:
+    \begin{equation}
+        \mathcal{G}_{\text{đồng nhất}} = (\mathcal{V},\, \mathcal{E},\, \mathbf{X}), \qquad \mathcal{E} = \mathcal{E}_{\text{R-U-R}} \cup \mathcal{E}_{\text{R-T-R}} \cup \mathcal{E}_{\text{R-S-R}}.
+        \label{eq:homo_graph_def}
+    \end{equation}
+    Cách biểu diễn này gọn nhẹ, tạo nên sự liên thông xuyên suốt gần như toàn mạng ($99{,}88\%$ số đỉnh thuộc một thành phần liên thông) và tương thích trực tiếp với các kiến trúc chú ý tiêu chuẩn như \texttt{GAT}, \texttt{GATv2}. Tuy nhiên, việc gộp cạnh làm mất nhãn ngữ nghĩa của từng quan hệ, khiến các cạnh \textit{R-S-R} dày đặc lấn át cạnh \textit{R-U-R} thưa nhưng tinh khiết.
+    \item \textbf{Đồ thị không đồng nhất / đa quan hệ (\emph{Heterogeneous / Multi-relational Graph}):} Giữ tách biệt tường minh từng tập cạnh dưới dạng $\mathcal{G}_{\text{đa quan hệ}} = (\mathcal{V}, \{\mathcal{E}_r\}_{r=1}^{3}, \mathbf{X})$ (hoặc giữ nguyên ba loại đỉnh như trong \cite{rayana2015collective}). Cách tiếp cận này bảo toàn trọn vẹn ngữ nghĩa từng loại liên kết cho các kiến trúc chuyên biệt như \texttt{PC-GNN} \cite{liu2021pcgnn}, song làm tăng độ phức tạp mô hình và từng đồ thị con riêng lẻ bị phân mảnh mạnh.
+\end{enumerate}
+
+Để minh họa trực tiếp sự đánh đổi giữa hai hướng mô hình hóa trên dữ liệu thực tế, Hình~\ref{fig:eda_networkx_homo_hetero} sử dụng thư viện \texttt{NetworkX} vẽ song song cùng một cụm con (\emph{ego-subgraph}) gồm $19$ bài đánh giá ($5$ gian lận màu đỏ, $14$ bình thường màu xanh) xung quanh nút gian lận mục tiêu \texttt{\#38449} trên cùng hệ tọa độ đỉnh.
+
+% --- HÌNH 3.1 (NETWORKX): Đặt sát ngay phần phân tích 2 cách mô hình hóa ---
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/eda_networkx_homo_vs_hetero.png}
+\caption{Trực quan hóa bằng \texttt{NetworkX} so sánh cùng một cụm con $19$ bài đánh giá thực tế quanh nút gian lận \texttt{\#38449} trên YelpChi dưới hai mô hình: (a) đồ thị đồng nhất và (b) đồ thị không đồng nhất đa quan hệ}
+\label{fig:eda_networkx_homo_hetero}
+\end{figure}
+
+Quan sát trực tiếp Hình~\ref{fig:eda_networkx_homo_hetero} cho thấy sự khác biệt rất rõ trong cấu trúc lân cận: ở Hình~\ref{fig:eda_networkx_homo_hetero}(a), toàn bộ $74$ cạnh đều đồng nhất nên nút gian lận mục tiêu bị bao vây áp đảo bởi $14$ nút bình thường mà không thể phân biệt nguồn gốc liên kết. Ngược lại, khi tách màu ba loại quan hệ ở Hình~\ref{fig:eda_networkx_homo_hetero}(b) ($15$ cạnh \textit{R-U-R} đỏ nét liền, $15$ cạnh \textit{R-T-R} cam nét đứt, $46$ cạnh \textit{R-S-R} xám nét chấm), cụm $4$ bài đánh giá gian lận cùng tác giả ở góc dưới bên phải lập tức nổi bật rõ rệt, tách biệt hoàn toàn khỏi hai đám mây bài đánh giá bình thường kết nối theo tháng (\textit{R-T-R}) và theo mức sao (\textit{R-S-R}). Quan sát trực quan này cho thấy khi thực nghiệm trên đồ thị đồng nhất ở Chương~\ref{chap:thuc_nghiem}, mô hình cần cơ chế tự chú ý (\texttt{GAT}/\texttt{GATv2}) để học trọng số lọc bỏ nhiễu từ các cạnh dị lớp thay vì gom trung bình đồng đều. Bảng~\ref{tab:compare_homo_hetero} tổng hợp các tiêu chí đối sánh chính giữa hai hướng mô hình hóa.
+
+% --- BẢNG 3.3: So sánh mô hình hóa Đồ thị đồng nhất vs. Đồ thị không đồng nhất ---
+\begin{table}[H]
+\centering
+\caption{So sánh hai hướng mô hình hóa dữ liệu đánh giá thành đồ thị đồng nhất và đồ thị không đồng nhất}
+\label{tab:compare_homo_hetero}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabularx}{\textwidth}{l >{\RaggedRight\arraybackslash}X >{\RaggedRight\arraybackslash}X}
+\toprule
+\textbf{Tiêu chí phân tích} & \textbf{Đồ thị đồng nhất (\emph{Homogeneous})} & \textbf{Đồ thị không đồng nhất / đa quan hệ} \\
+\midrule
+Biểu diễn tập cạnh & Hợp nhất thành một tập cạnh duy nhất $\mathcal{E}$ không phân biệt loại quan hệ. & Tách biệt rõ từng tập cạnh theo loại quan hệ $\{\mathcal{E}_{\text{R-U-R}}, \mathcal{E}_{\text{R-T-R}}, \mathcal{E}_{\text{R-S-R}}\}$. \\
+Tính liên thông toàn mạng & Rất cao (một thành phần khổng lồ bao phủ $99{,}88\%$ số đỉnh). & Từng quan hệ riêng lẻ bị phân mảnh mạnh (riêng \textit{R-U-R} có $48{,}14\%$ đỉnh cô lập). \\
+Bảo toàn ngữ nghĩa quan hệ & Thấp (cạnh cùng mức sao chiếm $88{,}45\%$ lấn át cạnh cùng người dùng). & Cao (tách bạch rõ quan hệ tinh khiết và quan hệ nhiều nhiễu ngụy trang). \\
+Kiến trúc GNN tương thích & Trực tiếp với các GNN chuẩn như \texttt{GAT}, \texttt{GATv2} (phạm vi thực nghiệm chính). & Đòi hỏi kiến trúc đa quan hệ có bộ lọc riêng từng loại cạnh như \texttt{PC-GNN} \cite{liu2021pcgnn}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Sau khi xác lập rõ ý nghĩa $32$ đặc trưng và cấu trúc đồ thị của \texttt{YelpChi.mat}, hai mục tiếp theo trình bày kết quả phân tích khám phá định lượng của nhóm trên toàn bộ tập dữ liệu, lần lượt ở góc độ cấu trúc tô-pô mạng và phân bố thuộc tính nút.
+
+\section{Phân tích khám phá cấu trúc tô-pô đồ thị YelpChi}
+\label{sec:eda_do_thi}
+
+Nhóm tiến hành trích xuất độc lập toàn bộ chỉ số cấu trúc tô-pô từ \texttt{YelpChi.mat} bằng \texttt{SciPy} và \texttt{NetworkX}, tổng hợp tại Bảng~\ref{tab:yelpchi_graph}. Mọi phép tính trong bảng tuân thủ chuẩn đồ thị vô hướng đơn không chứa vòng lặp tự thân (\emph{self-loop}), cho đúng $3.846.979$ cạnh trên đồ thị đồng nhất; con số $3.892.933$ cạnh trong Bảng~4.3 của Broadwater \cite{broadwater2023gnn} xuất phát từ việc cộng thêm $45.954$ vòng tự thân tại mỗi nút ($3.846.979 + 45.954 = 3.892.933$).
+
+% --- BẢNG 3.4: Thống kê cấu trúc đồ thị YelpChi ---
+\begin{table}[H]
+\centering
+\caption{Thống kê cấu trúc đồ thị, thành phần liên thông và tỷ lệ đồng nhãn của bộ dữ liệu YelpChi}
+\label{tab:yelpchi_graph}
+\renewcommand{\arraystretch}{1.2}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{l r r r r r r r}
+\toprule
+\textbf{Đồ thị quan hệ} & \makecell[r]{\textbf{Số cạnh}\\\textbf{vô hướng}} & \makecell[r]{\textbf{Bậc TB}\\\textbf{$\langle k \rangle$}} & \makecell[r]{\textbf{Mật độ}\\\textbf{(\emph{Density})}} & \makecell[r]{\textbf{Nút cô lập}\\\textbf{($k = 0$)}} & \makecell[r]{\textbf{Số TPLT}\\\textbf{(Giant CC)}} & \makecell[r]{\textbf{Đồng nhãn}\\\textbf{toàn cục}} & \makecell[r]{\textbf{Đồng nhãn}\\\textbf{lớp gian lận}} \\
+\midrule
+\textit{R-U-R} (Cùng người dùng) & $49.315$ & $2{,}15$ & $0{,}000047$ & $22.123$ ($48{,}14\%$) & $29.431$ ($47$) & $99{,}64\%$ & $90{,}89\%$ \\
+\textit{R-T-R} (Cùng tháng)      & $573.616$ & $24{,}96$ & $0{,}000543$ & $522$ ($1{,}14\%$) & $1.835$ ($331$) & $75{,}93\%$ & $17{,}64\%$ \\
+\textit{R-S-R} (Cùng mức sao)    & $3.402.743$ & $148{,}09$ & $0{,}003223$ & $40$ ($0{,}09\%$) & $803$ ($466$) & $77{,}22\%$ & $18{,}57\%$ \\
+\midrule
+\textbf{Đồ thị đồng nhất (hợp nhất)} & $\mathbf{3.846.979}$ & $\mathbf{167{,}43}$ & $\mathbf{0{,}003643}$ & $\mathbf{13\ (0{,}03\%)}$ & $\mathbf{26\ (45.900)}$ & $\mathbf{77{,}30\%}$ & $\mathbf{18{,}38\%}$ \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\vspace{0.4ex}
+\begin{flushleft}
+\footnotesize\textit{Ghi chú:} Tổng số nút $|\mathcal{V}| = 45.954$, gồm $39.277$ bài bình thường ($85{,}47\%$) và $6.677$ bài gian lận ($14{,}53\%$), tỷ số mất cân bằng $\text{IR} = 5{,}882$. Bậc trung bình $\langle k \rangle = 2|\mathcal{E}|/|\mathcal{V}|$ và mật độ $D = 2|\mathcal{E}|/\big(|\mathcal{V}|(|\mathcal{V}|-1)\big)$.
+\end{flushleft}
+\end{table}
+
+\subsection{Mức độ mất cân bằng lớp nghiêm trọng}
+Trước hết, ở khía cạnh phân bổ nhãn, Hình~\ref{fig:eda_imbalance} minh họa trực quan số lượng và tỷ trọng giữa hai lớp bài đánh giá trên \texttt{YelpChi}.
+
+% --- HÌNH 3.2: Phân bố nhãn và tỷ lệ mất cân bằng ---
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.70\textwidth]{figures/eda_class_imbalance.png}
+\caption{Phân bố nhãn bài đánh giá và tỷ lệ mất cân bằng lớp trên bộ dữ liệu YelpChi}
+\label{fig:eda_imbalance}
+\end{figure}
+
+Đồ thị cột trên Hình~\ref{fig:eda_imbalance} cho thấy sự chênh lệch gần $6 : 1$ ($\text{IR} = 5{,}882$) giữa lớp bình thường ($39.277$ nút, $85{,}47\%$) và lớp gian lận ($6.677$ nút, $14{,}53\%$). Mức lệch lớp nghiêm trọng này khiến độ chính xác tổng thể (\emph{Accuracy}) trở nên vô nghĩa vì một bộ phân loại tầm thường luôn dự đoán $y = 0$ vẫn đạt $85{,}47\%$. Vì vậy, quá trình huấn luyện ở Chương~\ref{chap:thuc_nghiem} bắt buộc phải kết hợp hàm mất mát entropy chéo chuẩn (phương trình~\eqref{eq:weighted_bce} với $w_1 = w_0 = 1$ nhằm bảo toàn hiệu chuẩn xác suất), chiến lược dịch chuyển ngưỡng hậu xử lý (phương trình~\eqref{eq:threshold_moving}) và bộ bốn độ đo chuyên dụng cho dữ liệu mất cân bằng đã trình bày tại Mục~\ref{sec:imbalanced_metrics} \cite{broadwater2023gnn}.
+
+\subsection{Phân phối bậc nút và cấu trúc Thành phần liên thông khổng lồ}
+Tiếp theo, phổ phân phối bậc nút trên thang đo Log-Log tại Hình~\ref{fig:eda_degree} phản ánh sự tương phản rõ rệt về mật độ liên kết giữa đồ thị hợp nhất và ba quan hệ thành phần.
+
+% --- HÌNH 3.3: Phân phối bậc Log-Log (2 biểu đồ con) ---
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/eda_degree_distribution.png}
+\caption{Phổ phân phối bậc nút trên thang đo Log-Log: (a) đồ thị đồng nhất hợp nhất và (b) đối sánh trực tiếp ba quan hệ thành phần \textit{R-U-R}, \textit{R-T-R}, \textit{R-S-R}}
+\label{fig:eda_degree}
+\end{figure}
+
+Trên Hình~\ref{fig:eda_degree}(b), quan hệ \textit{R-U-R} có dạng phân phối đuôi nặng suy giảm rất nhanh ($\langle k \rangle = 2{,}15$, cực đại $46$, cùng $48{,}14\%$ nút cô lập tương ứng tài khoản chỉ đăng duy nhất một bài). Quan hệ \textit{R-T-R} đạt mật độ trung bình ($\langle k \rangle = 24{,}96$, cực đại $118$), còn quan hệ \textit{R-S-R} dịch chuyển mạnh sang vùng bậc cao ($\langle k \rangle = 148{,}09$, cực đại $465$) do các bài đánh giá cùng mức sao tại cùng nhà hàng tạo thành đồ thị con đầy đủ (\emph{clique}). Vì \textit{R-S-R} chiếm tới $88{,}45\%$ tổng số cạnh, phổ bậc của nó chi phối trực tiếp hình dạng phổ bậc của đồ thị đồng nhất trên Hình~\ref{fig:eda_degree}(a) ($\langle k \rangle = 167{,}43$, trung vị $168$).
+
+Phân rã sâu hơn toàn bộ $26$ thành phần liên thông của đồ thị đồng nhất bằng \texttt{NetworkX} (kế thừa cách tiếp cận trong Chương~4 của Broadwater \cite{broadwater2023gnn}), Bảng~\ref{tab:yelpchi_components} cho thấy các cạnh \textit{R-U-R} đóng vai trò cầu nối liên kết các cụm nhà hàng riêng lẻ thành duy nhất một \emph{thành phần liên thông khổng lồ} (\emph{Giant Component}) bao phủ $45.900$ nút ($99{,}88\%$ toàn mạng) với hệ số phân cụm trung bình rất cao đạt $0{,}7789$ (phù hợp chặt chẽ với con số $0{,}77$ công bố trong \cite{broadwater2023gnn}); $25$ thành phần còn lại đều cực nhỏ (tổng cộng $54$ nút, gồm $13$ nút cô lập).
+
+% --- BẢNG 3.5: Phân tích các thành phần liên thông bằng NetworkX ---
+\begin{table}[H]
+\centering
+\caption{Thống kê $6$ thành phần liên thông lớn nhất của đồ thị đồng nhất YelpChi trích xuất bằng \texttt{NetworkX}}
+\label{tab:yelpchi_components}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{c r r r r r r}
+\toprule
+\textbf{Thứ hạng TPLT} & \textbf{Số nút} & \textbf{Tỷ lệ (\%)} & \textbf{Số cạnh} & \textbf{Bậc TB $\langle k \rangle$} & \textbf{Mật độ} & \textbf{Hệ số phân cụm TB} \\
+\midrule
+\textbf{Hạng 1 (Giant CC)} & $\mathbf{45.900}$ & $\mathbf{99{,}88\%}$ & $\mathbf{3.846.910}$ & $\mathbf{167{,}62}$ & $\mathbf{0{,}003652}$ & $\mathbf{0{,}7789^*}$ \\
+Hạng 2 & $13$ & $0{,}03\%$ & $47$ & $7{,}23$ & $0{,}602564$ & $0{,}7729$ \\
+Hạng 3 & $6$ & $0{,}01\%$ & $8$ & $2{,}67$ & $0{,}533333$ & $0{,}5833$ \\
+Hạng 4 & $3$ & $0{,}01\%$ & $3$ & $2{,}00$ & $1{,}000000$ & $1{,}0000$ \\
+Hạng 5 & $3$ & $0{,}01\%$ & $3$ & $2{,}00$ & $1{,}000000$ & $1{,}0000$ \\
+Hạng 6 & $2$ & $<0{,}01\%$ & $1$ & $1{,}00$ & $1{,}000000$ & $0{,}0000$ \\
+\midrule
+20 TPLT còn lại & $27$ & $0{,}06\%$ & $7$ & -- & -- & (gồm $13$ nút cô lập) \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\vspace{0.4ex}
+\begin{flushleft}
+\footnotesize\textit{Ghi chú:} $^*$Hệ số phân cụm trung bình của thành phần khổng lồ được ước lượng bằng \texttt{nx.average\_clustering} trên mẫu ngẫu nhiên $2.000$ nút (\texttt{seed=42}); các thành phần nhỏ hơn được tính chính xác trên toàn bộ nút.
+\end{flushleft}
+\end{table}
+
+Cấu trúc bậc cao ($\langle k \rangle = 167{,}62$) kết hợp hệ số phân cụm chặt ($0{,}78$) trên Thành phần khổng lồ cho phép GNN lan truyền thông điệp xuyên suốt gần như toàn bộ dữ liệu, nhưng đồng thời cảnh báo nguy cơ \emph{quá làm mịn} (\emph{over-smoothing}) nếu chồng nhiều tầng ẩn và nguy cơ bùng nổ bộ nhớ tại các nút bậc gần $500$. Điều này định hướng trực tiếp việc chọn kiến trúc nông đúng $2$ tầng chú ý kết hợp bộ lấy mẫu láng giềng theo lô nhỏ \texttt{NeighborLoader}.
+
+\subsection{Bất đối xứng đồng nhãn và hiện tượng ngụy trang quan hệ}
+Nếu chỉ quan sát chỉ số \emph{đồng nhãn toàn cục} ($77{,}30\%$ trên Bảng~\ref{tab:yelpchi_graph}), đồ thị đồng nhất dễ tạo cảm giác thuận lợi cho các mạng GNN truyền thống. Tuy nhiên, khi tách riêng các cạnh xuất phát từ lớp gian lận ($y = 1$), Hình~\ref{fig:eda_homophily_camouflage} cho thấy bức tranh thực tế đảo ngược hoàn toàn.
+
+% --- HÌNH 3.4 (VECTOR PGFPLOTS): Đồng nhãn toàn cục vs. Đồng nhãn lớp gian lận & Ngụy trang ---
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    bar width=14pt,
+    width=0.92\textwidth,
+    height=6.5cm,
+    ymin=0, ymax=114,
+    ylabel={Tỷ lệ cạnh (\%)},
+    symbolic x coords={R-U-R, R-T-R, R-S-R, unified},
+    xtick=data,
+    xticklabels={\textit{R-U-R}\\(Cùng người dùng), \textit{R-T-R}\\(Cùng tháng), \textit{R-S-R}\\(Cùng mức sao), \textbf{Đồ thị đồng nhất}\\\textbf{(Hợp nhất)}},
+    xticklabel style={align=center, font=\small},
+    ytick={0, 20, 40, 60, 80, 100},
+    ymajorgrids=true,
+    grid style={dashed, gray!40},
+    legend style={at={(0.5,1.03)}, anchor=south, legend columns=3, font=\footnotesize, /tikz/every even column/.append style={column sep=0.4cm}},
+    nodes near coords,
+    nodes near coords style={font=\scriptsize, rotate=0, anchor=south},
+    every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=1, /pgf/number format/use comma},
+    enlarge x limits=0.18
+]
+    \addplot[fill=blue!65!white, draw=blue!80!black] coordinates {
+        (R-U-R, 99.64) (R-T-R, 75.93) (R-S-R, 77.22) (unified, 77.30)
+    };
+    \addplot[fill=teal!65!white, draw=teal!80!black] coordinates {
+        (R-U-R, 90.89) (R-T-R, 17.64) (R-S-R, 18.57) (unified, 18.38)
+    };
+    \addplot[fill=red!65!white, draw=red!80!black] coordinates {
+        (R-U-R, 9.11) (R-T-R, 82.36) (R-S-R, 81.43) (unified, 81.62)
+    };
+    \legend{Đồng nhãn toàn cục, Đồng nhãn lớp gian lận, Ngụy trang dị lớp quanh nút gian lận}
+\end{axis}
+\end{tikzpicture}
+\caption{So sánh tỷ lệ đồng nhãn toàn cục, đồng nhãn lớp gian lận và mức độ ngụy trang quan hệ trên bốn đồ thị của YelpChi}
+\label{fig:eda_homophily_camouflage}
+\end{figure}
+
+Biểu đồ trên Hình~\ref{fig:eda_homophily_camouflage} phơi bày nghịch lý cốt lõi của dữ liệu: riêng quan hệ \textit{R-U-R} đạt mức đồng nhãn lớp gian lận rất cao ($90{,}89\%$), chứng tỏ tài khoản gian lận có xu hướng đăng nhiều bài giả liên tiếp, nhưng chỉ chiếm $1{,}28\%$ tổng số cạnh. Ngược lại, trên \textit{R-T-R} và \textit{R-S-R}, tỷ lệ cạnh từ nút gian lận nối sang nút bình thường lên tới $82{,}36\%$ và $81{,}43\%$, kéo tỷ lệ \emph{ngụy trang quan hệ} trên đồ thị đồng nhất lên mức $81{,}62\%$ (trung bình cứ $10$ láng giềng quanh một bài đánh giá gian lận thì hơn $8$ láng giềng là bài bình thường). Chính áp lực ngụy trang này khiến các GNN tổng hợp đồng đều bị ``hòa tan'' tín hiệu gian lận, tạo động lực trực tiếp để nhóm khảo sát cơ chế chú ý tĩnh (\texttt{GAT}) và chú ý động (\texttt{GATv2}).
+
+Bên cạnh những thách thức lớn từ cấu trúc mạng, một câu hỏi tự nhiên đặt ra là bản thân hệ thống $32$ đặc trưng hành vi -- ngôn ngữ đã giới thiệu ở Mục~\ref{sec:tien_xu_ly_15kdd} có đủ sức phân tách hai lớp bài đánh giá hay không. Mục kế tiếp sẽ kiểm chứng trực tiếp điều này.
+
+\section{Phân tích khám phá phân bố 32 đặc trưng}
+\label{sec:eda_dac_trung}
+
+\subsection{Phân bố mật độ theo ba cấp độ thực thể}
+Kế thừa cách trực quan hóa tách theo từng cấp độ thực thể trong Chương~4 của Broadwater \cite{broadwater2023gnn}, nhóm xây dựng ba biểu đồ mật độ (Histogram kết hợp đường ước lượng KDE) tương ứng với ba nhóm đặc trưng đã định nghĩa tại Bảng~\ref{tab:full_32_features}, đi kèm chỉ số kiểm định hai mẫu Kolmogorov--Smirnov ($\text{KS}$) và hệ số lệch (\emph{Skewness}) để lượng hóa khả năng phân tách hai lớp.
+
+Ở \textbf{cấp bài đánh giá}, Hình~\ref{fig:eda_dist_review} đối chiếu hai thuộc tính liên tục tiêu biểu là độ dài bài viết (\texttt{RL}, $\text{KS} = 0{,}160$) và độ lệch điểm sao tuyệt đối (\texttt{RD}, $\text{KS} = 0{,}133$). Đường mật độ của lớp gian lận trên Hình~\ref{fig:eda_dist_review}(a) dồn mạnh về vùng giá trị thấp ($< 0{,}30$, trung bình $\mu = 0{,}42$ so với $0{,}52$), khẳng định trực quan rằng bài đánh giá giả thường ngắn gọn và thiếu chiều sâu trải nghiệm. Trong khi đó, phân bố của \texttt{RD} trên Hình~\ref{fig:eda_dist_review}(b) xuất hiện hai đỉnh rõ rệt gần $0{,}0$ và vùng $0{,}60$--$0{,}70$, phản ánh hai chiến thuật đối lập của kẻ gian lận: hoặc chấm điểm lệch mạnh để thao túng dư luận, hoặc chấm sát trung bình nhà hàng để ẩn mình.
+
+% --- HÌNH 3.5: Phân bố nhóm đặc trưng Bài đánh giá ---
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/eda_dist_review.png}
+\caption{Biểu đồ phân bố mật độ (Histogram + KDE) của hai đặc trưng tiêu biểu cấp bài đánh giá giữa lớp bình thường và lớp gian lận: (a) độ dài bài viết \texttt{RL} và (b) độ lệch điểm sao tuyệt đối \texttt{RD}}
+\label{fig:eda_dist_review}
+\end{figure}
+
+Ở \textbf{cấp người dùng}, Hình~\ref{fig:eda_dist_reviewer} ghi nhận tín hiệu phân tách đơn biến mạnh nhất trong toàn bộ $32$ thuộc tính. Đặc trưng độ lệch điểm sao trung bình \texttt{avgRD\_user} (Hình~\ref{fig:eda_dist_reviewer}(a)) đạt $\text{KS} = 0{,}206$ với đỉnh mật độ gian lận tập trung nổi bật tại vùng $0{,}55$--$0{,}80$. Đặc trưng độ bùng nổ \texttt{BST\_user} (Hình~\ref{fig:eda_dist_reviewer}(b), $\text{KS} = 0{,}187$, độ lệch $+1{,}29$) thể hiện phân bố hai đỉnh cục bộ quanh $0{,}75$ và sát cận $1{,}0$, nơi mật độ tài khoản gian lận vượt trội rõ rệt (tương ứng các tài khoản hoạt động dồn dập trong cửa sổ dưới $28$ ngày).
+
+% --- HÌNH 3.6: Phân bố nhóm đặc trưng Người dùng ---
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/eda_dist_reviewer.png}
+\caption{Biểu đồ phân bố mật độ (Histogram + KDE) của hai đặc trưng tiêu biểu cấp người dùng giữa lớp bình thường và lớp gian lận: (a) độ lệch điểm sao trung bình \texttt{avgRD\_user} và (b) độ bùng nổ hoạt động \texttt{BST\_user}}
+\label{fig:eda_dist_reviewer}
+\end{figure}
+
+Ngược lại, ở \textbf{cấp cơ sở kinh doanh}, Hình~\ref{fig:eda_dist_business} cho thấy phân bố của \texttt{PR\_prod} ($\text{KS} = 0{,}029$) và \texttt{ETG\_prod} ($\text{KS} = 0{,}032$) gần như chồng khít giữa hai lớp với một đỉnh nhọn lệch mạnh ở vùng $0{,}10$--$0{,}15$. Nguyên nhân là cùng một nhà hàng bị tấn công đánh giá giả vẫn đồng thời sở hữu hàng trăm nhận xét chân thực của khách hàng thường xuyên, khiến cả hai lớp chia sẻ chung đặc trưng cấp cơ sở.
+
+% --- HÌNH 3.7: Phân bố nhóm đặc trưng Nhà hàng / Cơ sở kinh doanh ---
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/eda_dist_business.png}
+\caption{Biểu đồ phân bố mật độ (Histogram + KDE) của hai đặc trưng tiêu biểu cấp cơ sở kinh doanh giữa lớp bình thường và lớp gian lận: (a) tỷ lệ đánh giá tích cực \texttt{PR\_prod} và (b) entropy khoảng cách thời gian \texttt{ETG\_prod}}
+\label{fig:eda_dist_business}
+\end{figure}
+
+Tổng hợp từ các Hình~\ref{fig:eda_dist_review}--\ref{fig:eda_dist_business} cho thấy ngay cả ở những thuộc tính phân tách tốt nhất ($\text{KS} \le 0{,}21$), vùng giao thoa giữa hai lớp vẫn rất rộng, khẳng định giới hạn của các quy tắc đơn biến và sự cần thiết của mạng nơ-ron học biểu diễn phi tuyến đa chiều; đồng thời các phân bố lệch mạnh và hai đỉnh đòi hỏi lớp chuẩn hóa theo lô (\texttt{BatchNorm1d}) nhằm ổn định quá trình huấn luyện \cite{broadwater2023gnn}.
+
+\subsection{Kiểm chứng đường cong phân phối tích lũy thực nghiệm (CDF)}
+Để khép lại quy trình khảo sát và kiểm chứng trực tiếp phép biến đổi chuẩn hóa CDF đã nêu tại phương trình~\eqref{eq:cdf_transform} (Mục~\ref{sec:tien_xu_ly_15kdd}), Hình~\ref{fig:eda_cdf_curves} đối chiếu đường cong CDF thực nghiệm $F_X(x) = P(X \le x)$ của hai đặc trưng đại diện cho hai chiều nghi ngờ đối lập: \texttt{RL} (chiều \textbf{L}) và \texttt{BST\_user} (chiều \textbf{H}).
+
+% --- HÌNH 3.8 (VECTOR PGFPLOTS - 2 BIỂU ĐỒ CON): Đường cong CDF thực nghiệm ---
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+    group style={
+        group size=2 by 1,
+        horizontal sep=1.35cm,
+        y descriptions at=edge left
+    },
+    width=0.45\textwidth,
+    height=4.8cm,
+    xmin=0, xmax=1,
+    ymin=0, ymax=1.02,
+    xlabel={Giá trị chuẩn hóa $x$},
+    ylabel={$F_X(x) = P(X \le x)$},
+    label style={font=\footnotesize},
+    tick label style={font=\scriptsize},
+    title style={font=\scriptsize\bfseries},
+    grid=major,
+    grid style={dashed, gray!35},
+    legend style={font=\scriptsize, at={(0.98,0.04)}, anchor=south east, fill=white, fill opacity=0.85}
+]
+    \nextgroupplot[title={(a) \texttt{RL} (Độ dài bài viết -- chiều L)}]
+        \addplot[blue!80!black, very thick] table[x=x, y=benign] {figures/cdf_RL.dat};
+        \addplot[red!80!black, very thick, dashed] table[x=x, y=fraud] {figures/cdf_RL.dat};
+        \legend{Bình thường, Gian lận}
+
+    \nextgroupplot[title={(b) \texttt{BST\_user} (Độ bùng nổ -- chiều H)}]
+        \addplot[blue!80!black, very thick] table[x=x, y=benign] {figures/cdf_BST_user.dat};
+        \addplot[red!80!black, very thick, dashed] table[x=x, y=fraud] {figures/cdf_BST_user.dat};
+        \legend{Bình thường, Gian lận}
+\end{groupplot}
+\end{tikzpicture}
+\caption{Đường cong hàm phân phối tích lũy thực nghiệm (CDF) của hai đặc trưng đại diện cho chiều nghi ngờ thấp (\texttt{RL}) và chiều nghi ngờ cao (\texttt{BST\_user}) trên YelpChi}
+\label{fig:eda_cdf_curves}
+\end{figure}
+
+Chiều dịch chuyển trên Hình~\ref{fig:eda_cdf_curves} khớp hoàn toàn với giả thuyết thiết kế của Rayana và Akoglu \cite{rayana2015collective}: đường CDF của lớp gian lận nằm cao hơn hẳn ở \texttt{RL} (xác suất rơi vào nhóm bài ngắn cao hơn -- chiều \textbf{L}) và nằm thấp hơn tại bước nhảy quanh $0{,}75$ ở \texttt{BST\_user} (dồn mật độ về sát $1{,}0$ -- chiều \textbf{H}). Kết quả này đồng thời xác nhận toàn bộ $32$ đặc trưng đã nằm trên miền chuẩn $[0, 1]$ đồng nhất, sẵn sàng đưa trực tiếp vào mô hình.
+
+Tổng kết lại, bốn phát hiện định lượng từ Chương~3 -- gồm tỷ lệ mất cân bằng lớp $5{,}88 : 1$, cấu trúc bậc cao ($\langle k \rangle = 167{,}43$) tập trung trong một Thành phần liên thông khổng lồ, hiện tượng ngụy trang quan hệ $81{,}62\%$ quanh nút gian lận và sự chồng lấn lớn trong không gian đặc trưng đơn biến -- chính là nền tảng khoa học trực tiếp định hình toàn bộ quy trình hiện thực, cấu hình siêu tham số và chiến lược đánh giá của các mô hình \texttt{GAT} và \texttt{GATv2} ở Chương~\ref{chap:thuc_nghiem}.

@@ -1,0 +1,40 @@
+\chapter{Kết luận và Hướng phát triển}
+\label{chap:ket_luan}
+
+\section{Tổng kết bài toán và các công việc đã thực hiện}
+\label{sec:tong_ket}
+
+Trong khuôn khổ bài tập lớn môn học \emph{Phân tích và Mô hình hóa Mạng xã hội} (Đề tài số~13), báo cáo đã trình bày một nghiên cứu hệ thống về việc ứng dụng Mạng nơ-ron đồ thị (GNN) cho bài toán phát hiện bài đánh giá và tài khoản bất thường trên mạng xã hội. Xuyên suốt năm chương, nhóm đã hoàn thành trọn vẹn bốn nhóm công việc cốt lõi:
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt, topsep=4pt]
+    \item \textbf{Đặt vấn đề và hình thức hóa bài toán (Chương~\ref{chap:tong_quan}):} Làm rõ tầm quan trọng thực tiễn của việc phát hiện gian lận đánh giá, chỉ ra giới hạn của các mô hình học máy trên dữ liệu bảng và thiết lập mô hình phân loại nút bán giám sát trên đồ thị đánh giá.
+    \item \textbf{Xây dựng nền tảng lý thuyết theo tiến trình tích lũy kiến thức (Chương~\ref{chap:co_so_ly_thuyet}):} Hệ thống hóa đầy đủ từ lý thuyết đồ thị, các chỉ số cấu trúc mạng xã hội, học biểu diễn nút, tính bất biến và đẳng biến hoán vị, khung truyền thông điệp ba pha (\emph{Message -- Aggregation -- Update}), hiện tượng quá làm mịn (\emph{over-smoothing}), đến cơ chế chú ý tĩnh (\texttt{GAT}) và chú ý động (\texttt{GATv2}), kèm các kỹ thuật xử lý mất cân bằng lớp.
+    \item \textbf{Tìm hiểu sâu lịch sử, tiền xử lý và phân tích khám phá bộ dữ liệu \texttt{YelpChi} (Chương~\ref{chap:du_lieu_yelpchi}):} Làm sáng tỏ nguồn gốc nhãn bán chuẩn (\emph{near-ground-truth}), quy trình trích xuất và chuẩn hóa CDF bộ $32$ đặc trưng hành vi -- ngôn ngữ của các tác giả tiền nhiệm \cite{rayana2015collective}, phân tích sâu hai cách mô hình hóa đồ thị đồng nhất và không đồng nhất, đồng thời trích xuất định lượng các đặc trưng cấu trúc cốt lõi: tỷ số mất cân bằng $\text{IR} = 5{,}882$, thành phần liên thông khổng lồ bao phủ $99{,}88\%$ nút trên đồ thị đồng nhất và hiện tượng ngụy trang quan hệ lên tới $81{,}62\%$ quanh lớp gian lận.
+    \item \textbf{Hiện thực, thực nghiệm và đối sánh định lượng (Chương~\ref{chap:thuc_nghiem}):} Xây dựng quy trình huấn luyện có kiểm soát hạt giống (\texttt{SEED = 42}, $\numEpochsExp$ chu kỳ) không rò rỉ dữ liệu cho \texttt{GAT} và \texttt{GATv2} trên cùng ngân sách $6.914$ tham số. Trên tập kiểm tra $18.382$ nút, \texttt{GATv2} vượt trội toàn diện \texttt{GAT} trên cả bốn độ đo ($\text{ROC-AUC} = \gatvtwoROCAUC$ so với $\gatROCAUC$; $\text{PR-AUC} = \gatvtwoPRAUC$ so với $\gatPRAUC$; $\text{Macro-F1} = \gatvtwoMacroFone$ so với $\gatMacroFone$; $\text{GMean} = \gatvtwoGMean$ so với $\gatGMean$) và cắt giảm $10{,}0\%$ cảnh báo giả ($\text{FP}$). Chiến lược dịch chuyển ngưỡng từ $0{,}50$ về $\tau^* = \gatOptTau$ (\texttt{GAT}) và $\tau^* = \gatvtwoOptTau$ (\texttt{GATv2}) nâng \texttt{GMean} lên gấp $2{,}52\text{--}5{,}14$ lần và tăng số gian lận phát hiện đúng lên gấp $7{,}15\text{--}29{,}4$ lần.
+\end{enumerate}
+
+\section{Đánh giá ưu điểm và hạn chế của báo cáo}
+\label{sec:uu_nhuoc_diem}
+
+\subsection{Ưu điểm đạt được}
+Báo cáo kết hợp hài hòa giữa chiều sâu lý thuyết và bằng chứng thực nghiệm định lượng. Trước hết, toàn bộ các khái niệm cốt lõi của GNN đều được diễn giải mạch lạc từ nguyên lý gốc kèm chứng minh đại số và sơ đồ minh họa trực quan, thể hiện rõ quá trình tích lũy kiến thức thay vì chỉ liệt kê công thức. Thứ hai, toàn bộ số liệu khám phá cấu trúc mạng và $32$ đặc trưng trên \texttt{YelpChi} đều được trích xuất trực tiếp từ dữ liệu gốc \texttt{YelpChi.mat} bằng mã nguồn độc lập, có kiểm chứng chéo qua phân phối bậc nút, phân bố mật độ đặc trưng và phân tích ngụy trang quan hệ. Thứ ba, quy trình thực nghiệm tuân thủ chặt chẽ nguyên tắc tách biệt tập kiểm định và tập kiểm tra, chạy gọn trong khoảng $2{,}6$ phút trên GPU Tesla T4 với hạt giống cố định \texttt{SEED = 42}, chứng minh thuyết phục ưu thế Pareto của \texttt{GATv2} trên cả bốn độ đo cũng như vai trò then chốt của tối ưu ngưỡng quyết định trên dữ liệu mất cân bằng.
+
+\subsection{Hạn chế còn tồn tại}
+Bên cạnh các kết quả đạt được, nhóm thẳng thắn nhìn nhận ba hạn chế chính của phạm vi thực hiện hiện tại:
+\begin{itemize}[leftmargin=1.8em, itemsep=2pt, topsep=4pt]
+    \item \textbf{Mất thông tin ngữ nghĩa đa quan hệ khi gộp thành đồ thị đồng nhất:} Việc hợp nhất ba quan hệ \textit{R-U-R}, \textit{R-T-R} và \textit{R-S-R} thành một đồ thị đồng nhất làm mờ ranh giới giữa quan hệ có độ đồng nhãn gian lận rất cao (\textit{R-U-R}: $90{,}89\%$) và quan hệ dày đặc nhiều nhiễu (\textit{R-S-R}: $88{,}45\%$ tổng số cạnh), khiến ngay cả \texttt{GATv2} vẫn còn bỏ sót $\gatvtwoTauOptFN$ bài gian lận ($\text{FN}$) trên tập kiểm tra.
+    \item \textbf{Lấy mẫu láng giềng ngẫu nhiên chưa chủ động lọc ngụy trang:} Bộ lấy mẫu \texttt{NeighborLoader} chọn láng giềng đồng đều theo xác suất nên vẫn đưa lượng lớn bài đánh giá bình thường vào vùng lân cận của nút gian lận.
+    \item \textbf{Giả định đồ thị tĩnh:} Dữ liệu \texttt{YelpChi.mat} biểu diễn mạng đánh giá ở dạng ảnh chụp tĩnh (\emph{static snapshot}), chưa mô hình hóa trực tiếp chuỗi tiến hóa thời gian thực của các chiến dịch tấn công đánh giá giả mạo.
+\end{itemize}
+
+\section{Hướng phát triển trong tương lai}
+\label{sec:huong_phat_trien}
+
+Để khắc phục trực tiếp các hạn chế trên, nhóm đề xuất bốn hướng phát triển kế tiếp có tính khả thi cao:
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt, topsep=4pt]
+    \item \textbf{Mở rộng sang kiến trúc đa quan hệ có chọn lọc láng giềng (\texttt{PC-GNN}):} Giữ tách biệt ba ma trận kề \textit{R-U-R}, \textit{R-T-R} và \textit{R-S-R}, áp dụng bộ lấy mẫu cân bằng nhãn (\emph{Label-balanced Sampler}) kết hợp bộ chọn láng giềng theo khoảng cách đặc trưng khả học (\emph{Neighborhood Selector}) của Liu và cộng sự \cite{liu2021pcgnn} để loại bỏ chủ động các cạnh ngụy trang dị lớp trước bước tổng hợp thông điệp.
+    \item \textbf{Thử nghiệm lấy mẫu cân bằng theo lô nhỏ (\emph{Class Reshuffling}):} Kết hợp cơ chế \texttt{BalancedNodeSampler} được giới thiệu trong Chương~4 của Broadwater \cite{broadwater2023gnn} nhằm bảo đảm mỗi lô huấn luyện chứa tỷ lệ cân bằng giữa nút bình thường và nút gian lận mà không cần sinh dữ liệu tổng hợp nhân tạo.
+    \item \textbf{Mở rộng sang Mạng nơ-ron đồ thị động và kiểm chứng đa miền:} Ứng dụng các mô hình đồ thị biến thiên theo thời gian (\emph{Dynamic GNN}) để phát hiện sớm các đợt tấn công đánh giá bùng nổ theo dòng thời gian thực, đồng thời đánh giá khả năng tổng quát hóa trên các bộ dữ liệu quy mô lớn hơn như \texttt{YelpNYC}, \texttt{YelpZip} \cite{rayana2015collective} hay mạng thương mại điện tử Amazon \cite{liu2021pcgnn}.
+    \item \textbf{Giải thích quyết định mô hình qua trọng số chú ý (\emph{Explainable Fraud Detection}):} Khai thác trực tiếp tập trọng số chú ý $\alpha_{ij}$ mà \texttt{GATv2} học được trên từng nhóm cạnh \textit{R-U-R}, \textit{R-T-R} và \textit{R-S-R}, kết hợp phân tích lỗi định tính trên nhóm $\gatvtwoTauOptFN$ mẫu gian lận bị bỏ sót ($\text{FN}$) nhằm cung cấp bằng chứng trực quan cho đội ngũ kiểm duyệt nội dung và hỗ trợ tinh chỉnh chính sách phòng chống gian lận trong thực tiễn.
+\end{enumerate}
+
+Tổng kết lại, bài tập lớn đã hoàn thành trọn vẹn mục tiêu kết nối nền tảng lý thuyết Mạng nơ-ron đồ thị với thực nghiệm chuẩn mực trên dữ liệu mạng xã hội thực tế \texttt{YelpChi}, tạo cơ sở vững chắc để nhóm tiếp tục nghiên cứu sâu hơn các kiến trúc đồ thị đa quan hệ và đồ thị động trong tương lai.

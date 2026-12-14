@@ -1,0 +1,227 @@
+\chapter{Hiện thực và Đánh giá thực nghiệm}
+\label{chap:thuc_nghiem}
+
+Trên cơ sở nền tảng lý thuyết Mạng chú ý đồ thị ở Chương~\ref{chap:co_so_ly_thuyet} và những phát hiện thực nghiệm về cấu trúc bộ dữ liệu \texttt{YelpChi} ở Chương~\ref{chap:du_lieu_yelpchi}, chương này trình bày chi tiết thiết kế hệ thống thực nghiệm, cơ chế lan truyền biểu diễn nút (\emph{node embedding}) trên đồ thị bài đánh giá, bộ độ đo đánh giá chuyên dụng cho dữ liệu mất cân bằng và khung phân tích đối sánh giữa hai kiến trúc \texttt{GAT} và \texttt{GATv2}.
+
+\section[Quy trình thiết kế và kiến trúc lan truyền biểu diễn]{Quy trình thiết kế, kiến trúc lan truyền biểu diễn và mã nguồn}
+\label{sec:exp_design}
+
+Toàn bộ mã nguồn cài đặt bằng PyTorch Geometric, tập lệnh trích xuất số liệu khám phá và tái lập thực nghiệm của nhóm sẽ được công khai tại kho lưu trữ GitHub (địa chỉ cập nhật sau khi hoàn tất lượt huấn luyện chính thức).
+
+\subsection{Quy trình thực nghiệm không rò rỉ dữ liệu}
+Lưu đồ tổng thể của hệ thống được minh họa trên Hình~\ref{fig:exp_pipeline}. Xuất phát từ tệp ma trận thưa \texttt{YelpChi.mat} ($45.954$ bài đánh giá, $32$ đặc trưng chuẩn hóa và đồ thị đồng nhất gồm $3.846.979$ cạnh vô hướng), tập nút được chia phân tầng (\emph{stratified split}) theo tỷ lệ $40\% / 20\% / 40\%$ thành ba tập tách biệt: tập huấn luyện ($18.381$ nút), tập kiểm định ($9.191$ nút) và tập kiểm tra ($18.382$ nút), bảo toàn chính xác tỷ lệ $14{,}53\%$ bài đánh giá gian lận trên cả ba tập. Trong quá trình huấn luyện theo lô nhỏ với \texttt{NeighborLoader([15, 10])}, hàm mất mát chỉ được tính trên các nút thuộc tập huấn luyện; tập kiểm định đóng vai trò theo dõi hội tụ, lưu trọng số tốt nhất và tìm ngưỡng quyết định tối ưu $\tau^*$; cuối cùng, tập kiểm tra được đánh giá duy nhất một lần ở ngưỡng cố định $\tau^*$ nhằm loại bỏ hoàn toàn nguy cơ rò rỉ dữ liệu (\emph{data leakage}).
+
+% --- HÌNH 4.1: Lưu đồ quy trình thực nghiệm bằng TikZ ---
+\begin{figure}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[
+    node distance=0.85cm and 0.9cm,
+    box/.style={rectangle, rounded corners=4pt, draw=blue!60!black, fill=blue!5, thick, minimum width=3.4cm, minimum height=1.1cm, align=center, font=\small},
+    modelbox/.style={rectangle, rounded corners=4pt, draw=red!65!black, fill=red!5, thick, minimum width=3.4cm, minimum height=1.1cm, align=center, font=\small\bfseries},
+    arr/.style={-{Latex[length=2.5mm]}, thick, draw=black!75}
+]
+    \node[box] (data) {Dữ liệu \texttt{YelpChi.mat}\\(45.954 nút, 32 đặc trưng)};
+    \node[box, right=of data] (split) {Chia phân tầng 40/20/40\\\& \texttt{NeighborLoader}};
+    \node[modelbox, right=of split] (train) {Huấn luyện GNN\\(\texttt{GAT} vs \texttt{GATv2})};
+    \node[box, below=of train] (val) {Tối ưu ngưỡng $\tau^*$\\trên tập Kiểm định};
+    \node[box, left=of val] (test) {Đánh giá tập Kiểm tra\\(\texttt{ROC-AUC, PR-AUC, F1, GMean})};
+    \node[box, left=of test] (vis) {Trực quan hóa kết quả\\(Hội tụ, ROC/PR \& Độ nhạy $\tau$)};
+
+    \draw[arr] (data) -- (split);
+    \draw[arr] (split) -- (train);
+    \draw[arr] (train) -- (val);
+    \draw[arr] (val) -- (test);
+    \draw[arr] (test) -- (vis);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Lưu đồ quy trình huấn luyện và đánh giá thực nghiệm phát hiện bài đánh giá bất thường trên YelpChi}
+\label{fig:exp_pipeline}
+\end{figure}
+
+\subsection{Minh họa lan truyền biểu diễn nút bài đánh giá trong kiến trúc 2 tầng}
+Để thể hiện trực quan cách hai biến thể \texttt{GAT} và \texttt{GATv2} vận hành trực tiếp trên bài toán phát hiện bài đánh giá bất thường, Hình~\ref{fig:review_embedding_propagation} mô tả luồng biến đổi và lan truyền \emph{node embedding} từ đầu vào $32$ đặc trưng cho tới xác suất dự đoán cuối cùng.
+
+% --- HÌNH 4.2 (VẼ LẠI - TIKZ 2x3 ĐỐI XỨNG THOÁNG RỘNG): Lan truyền Node Embedding 2 tầng ---
+\begin{figure}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[
+    revf/.style={rectangle, rounded corners=4pt, draw=red!75!black, fill=red!8, thick, minimum width=3.35cm, minimum height=0.82cm, align=center, font=\footnotesize\bfseries},
+    revn/.style={rectangle, rounded corners=4pt, draw=red!65!black, fill=red!4, thick, minimum width=3.35cm, minimum height=0.82cm, align=center, font=\footnotesize},
+    revb/.style={rectangle, rounded corners=4pt, draw=blue!70!black, fill=blue!6, thick, minimum width=3.35cm, minimum height=0.82cm, align=center, font=\footnotesize},
+    layer1/.style={rectangle, rounded corners=5pt, draw=teal!75!black, fill=teal!9, very thick, minimum width=3.95cm, minimum height=2.25cm, align=center, font=\footnotesize},
+    embbox/.style={rectangle, rounded corners=5pt, draw=orange!80!black, fill=orange!10, very thick, minimum width=3.35cm, minimum height=1.55cm, align=center, font=\footnotesize},
+    layer2/.style={rectangle, rounded corners=5pt, draw=blue!75!black, fill=blue!7, very thick, minimum width=3.35cm, minimum height=1.45cm, align=center, font=\footnotesize},
+    sigbox/.style={rectangle, rounded corners=5pt, draw=cyan!75!black, fill=cyan!8, very thick, minimum width=3.95cm, minimum height=1.45cm, align=center, font=\footnotesize},
+    outn/.style={rectangle, rounded corners=5pt, draw=violet!75!black, fill=violet!10, very thick, minimum width=3.35cm, minimum height=1.45cm, align=center, font=\footnotesize},
+    arr/.style={-{Latex[length=2.3mm, width=1.6mm]}, thick, draw=black!75},
+    hiarr/.style={-{Latex[length=2.3mm, width=1.6mm]}, very thick, draw=red!75!black},
+    loarr/.style={-{Latex[length=2.3mm, width=1.6mm]}, thick, dashed, draw=blue!70!black}
+]
+    % === HÀNG 1 (Trái -> Phải): Đầu vào 32 đặc trưng (đối xứng qua v_i ở giữa) -> Tầng 1 -> Node Embedding ===
+    \node[revn] (r1) at (0, 2.70) {Láng giềng $v_1$ (Gian lận)\\$\mathbf{x}_1 \in \mathbb{R}^{32}$};
+    \node[revf] (ri) at (0, 1.35) {Bài đánh giá mục tiêu $v_i$\\$\mathbf{x}_i \in \mathbb{R}^{32}$};
+    \node[revb] (r2) at (0, 0.00) {Láng giềng $v_2$ (Ngụy trang)\\$\mathbf{x}_2 \in \mathbb{R}^{32}$ (Bình thường)};
+
+    \begin{scope}[on background layer]
+        \node[draw=black!25, dashed, rounded corners=6pt, fill=black!2, inner sep=6pt, fit=(r1)(r2)] (inframe) {};
+        \node[above=2pt of inframe, font=\scriptsize\bfseries, black!70] {Đầu vào cục bộ (\texttt{NeighborLoader})};
+    \end{scope}
+
+    \node[layer1] (l1) at (6.75, 1.35) {\textbf{Tầng 1 (\texttt{GAT} / \texttt{GATv2})}\\[2pt]4 đầu chú ý ($4 \times 16 = 64$)\\Học trọng số $\alpha_{ij}$ lọc nhiễu\\\texttt{BatchNorm1d} + \texttt{ELU}\\+ \texttt{Dropout(0.2)}};
+
+    \node[embbox] (emb) at (12.55, 1.35) {\textbf{Node Embedding}\\[2pt]$\mathbf{h}_i^{(1)} \in \mathbb{R}^{64}$\\(Ghép 4 đầu chú ý)};
+
+    % === HÀNG 2 (Phải -> Trái, căn thẳng 3 cột đối xứng): Tầng 2 -> Linear & Softmax -> Phân ngưỡng ===
+    \node[layer2] (l2) at (12.55, -2.05) {\textbf{Tầng 2 (1 đầu chú ý)}\\[2pt]Lan truyền bậc 2 (\emph{2-hop})\\\texttt{BatchNorm1d} + \texttt{ELU}\\$\mathbf{h}_i^{(2)} \in \mathbb{R}^{64}$};
+
+    \node[sigbox] (sig) at (6.75, -2.05) {\textbf{Phân loại \& \texttt{Softmax}}\\[2pt]\texttt{Linear($64 \to 2$)} + \texttt{Softmax}\\$\hat{p}_i \in [0, 1]$ (Xác suất gian lận)};
+
+    \node[outn] (dec) at (0, -2.05) {\textbf{Phân ngưỡng tối ưu $\tau^*$}\\[2pt]$\hat{p}_i \ge \tau^* \Rightarrow$ \textbf{Gian lận}\\$\hat{p}_i < \tau^* \Rightarrow$ \textbf{Bình thường}};
+
+    % === Mũi tên Hàng 1 (đối xứng hoàn hảo giữa α_i1 lớn phía trên và α_i2 nhỏ phía dưới) ===
+    \draw[hiarr] (r1.east) -- ++(0.65, 0) |- ([yshift=24pt]l1.west) node[pos=0.77, above=4pt, font=\scriptsize\bfseries, red!75!black] {$\alpha_{i1}$ lớn};
+    \draw[hiarr] (ri.east) -- (l1.west) node[midway, above=3pt, font=\scriptsize, black!80] {Vòng tự thân $\alpha_{ii}$};
+    \draw[loarr] (r2.east) -- ++(0.65, 0) |- ([yshift=-24pt]l1.west) node[pos=0.77, below=4pt, font=\scriptsize\bfseries, blue!70!black] {$\alpha_{i2}$ nhỏ};
+
+    \draw[arr] (l1.east) -- (emb.west);
+
+    % === Mũi tên chuyển tầng & Hàng 2 (khe hở rộng ~2.1cm, chữ thoáng tuyệt đối) ===
+    \draw[arr] (emb.south) -- (l2.north) node[midway, right=5pt, font=\scriptsize\bfseries, orange!80!black] {Lan truyền tầng 2};
+    \draw[arr] (l2.west) -- (sig.east) node[midway, above=4pt, font=\scriptsize\bfseries] {$\mathbf{h}_i^{(2)}$};
+    \draw[arr] (sig.west) -- (dec.east) node[midway, above=4pt, font=\scriptsize\bfseries] {Xác suất $\hat{p}_i$};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Minh họa quá trình lan truyền biểu diễn nút (\emph{Node Embedding}) cho nút bài đánh giá trên đồ thị YelpChi qua kiến trúc 2 tầng \texttt{GAT}/\texttt{GATv2}}
+\label{fig:review_embedding_propagation}
+\end{figure}
+
+Cụ thể, như trình bày trên Hình~\ref{fig:review_embedding_propagation}, mỗi nút mục tiêu là một bài đánh giá $v_i$ mang véc-tơ $32$ đặc trưng hành vi -- ngôn ngữ $\mathbf{x}_i \in \mathbb{R}^{32}$. Khi đi vào \textbf{Tầng~1}, bộ lấy mẫu \texttt{NeighborLoader} trích xuất vùng lân cận cục bộ của $v_i$ (chứa cả bài đánh giá gian lận cùng tác giả lẫn bài bình thường ngụy trang dị lớp). Theo cơ chế tự chú ý có vòng tự thân $\mathcal{N}(i) \cup \{i\}$ (phương trình~\eqref{eq:gat_update}), bốn đầu chú ý song song ($K = 4$, mỗi đầu $16$ chiều) đồng thời học ba vai trò trọng số: trọng số \emph{vòng tự thân} $\alpha_{ii}$ giúp bảo toàn dấu vết hành vi -- ngôn ngữ nội tại của chính bài đánh giá $v_i$ (đặc biệt quan trọng khi $v_i$ bị bao vây bởi láng giềng dị lớp), trọng số $\alpha_{i1}$ gán mức ưu tiên cao cho láng giềng giàu tín hiệu bất thường cùng tác giả, và trọng số $\alpha_{i2}$ hạ thấp nhiễu từ các cạnh ngụy trang. Sau chuẩn hóa theo lô \texttt{BatchNorm1d}, kích hoạt \texttt{ELU} và điều chuẩn \texttt{Dropout(0.2)}, mô hình thu được véc-tơ \emph{node embedding} tầng ẩn $\mathbf{h}_i^{(1)} \in \mathbb{R}^{64}$. Tại \textbf{Tầng~2}, lớp chú ý đơn đầu ($K = 1$) tiếp tục lan truyền biểu diễn này qua bước nhảy thứ hai (2-hop) trong cùng không gian $64$ chiều kết hợp \texttt{BatchNorm1d} và \texttt{ELU} để tạo véc-tơ nhúng cuối $\mathbf{h}_i^{(2)} \in \mathbb{R}^{64}$ (tránh nút cổ chai khi nén trực tiếp xuống 1 chiều). Cuối cùng, tầng phân loại tuyến tính \texttt{Linear($64 \to 2$)} và hàm \texttt{Softmax} xuất ra xác suất gian lận hiệu chuẩn $\hat{p}_i \in [0, 1]$ trước khi đối chiếu với ngưỡng tối ưu $\tau^*$ để ra quyết định phân loại cuối cùng \cite{broadwater2023gnn}.
+
+\section{Cấu hình mô hình và bộ độ đo đánh giá thực nghiệm}
+\label{sec:exp_metrics}
+
+\subsection{Cấu hình kiến trúc và siêu tham số huấn luyện}
+Để bảo đảm phép so sánh giữa cơ chế chú ý tĩnh (\texttt{GAT}) và chú ý động (\texttt{GATv2}) hoàn toàn công bằng, cả hai mô hình được cố định cùng đồ thị đầu vào, cùng bộ chỉ số phân chia tập dữ liệu, cùng số tầng ẩn ($2$ tầng tránh quá làm mịn), cùng số đầu chú ý ($K = 4$), cùng kích thước chiều ẩn ($d = 64$) và cùng bộ tối ưu \texttt{Adam} ($\text{lr} = 0{,}005$). Toàn bộ cấu hình được tổng hợp tại Bảng~\ref{tab:model_hyperparams}.
+
+% --- BẢNG 4.1: Cấu hình kiến trúc và siêu tham số ---
+\begin{table}[H]
+\centering
+\caption{Cấu hình kiến trúc và siêu tham số huấn luyện của các mô hình thực nghiệm}
+\label{tab:model_hyperparams}
+\renewcommand{\arraystretch}{1.25}
+\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+\textbf{Thành phần / Tham số} & \textbf{Mô hình \texttt{GAT} (Chú ý tĩnh)} & \textbf{Mô hình \texttt{GATv2} (Chú ý động)} \\
+\midrule
+Đồ thị đầu vào & Đồ thị đồng nhất hợp nhất (3,85 triệu cạnh) & Đồ thị đồng nhất hợp nhất (3,85 triệu cạnh) \\
+Tỷ lệ chia dữ liệu & 40\% Train / 20\% Val / 40\% Test (phân tầng) & 40\% Train / 20\% Val / 40\% Test (phân tầng) \\
+Cấu trúc tầng ẩn & 2 tầng \texttt{GATConv} ($4{\times}16 \to 64$, ELU) + \texttt{Linear(64, 2)} ($6.914$ tham số) & 2 tầng \texttt{GATv2Conv} ($4{\times}16 \to 64$, ELU) + \texttt{Linear(64, 2)} ($6.914$ tham số) \\
+Chuẩn hóa \& Chống quá khớp & \texttt{BatchNorm1d(64)}, \texttt{Dropout = 0.2} & \texttt{BatchNorm1d(64)}, \texttt{Dropout = 0.2}, \texttt{share\_weights = True} \\
+Hàm mất mát & Cross-Entropy chuẩn (kết hợp dịch ngưỡng) & Cross-Entropy chuẩn (kết hợp dịch ngưỡng) \\
+Lấy mẫu láng giềng & \texttt{NeighborLoader([15, 10])}, lô \batchSizeExp & \texttt{NeighborLoader([15, 10])}, lô \batchSizeExp \\
+Bộ tối ưu \& Số chu kỳ & Adam ($\text{lr} = 0{,}005$, $\text{wd} = 10^{-4}$), \numEpochsExp{} chu kỳ & Adam ($\text{lr} = 0{,}005$, $\text{wd} = 10^{-4}$), \numEpochsExp{} chu kỳ \\
+Số lần chạy thực nghiệm & \numRunsExp & \numRunsExp \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Quy ước áp dụng hệ thống độ đo đánh giá thực nghiệm}
+Kế thừa hệ thống bốn độ đo chuẩn mực cho dữ liệu mất cân bằng đã trình bày chi tiết tại Mục~\ref{sec:imbalanced_metrics} (các phương trình~\eqref{eq:metric_rocauc}--\eqref{eq:metric_gmean}), do tập dữ liệu \texttt{YelpChi} có tỷ số mất cân bằng nghiêm trọng $\text{IR} = 5{,}882$, toàn bộ quá trình lựa chọn mô hình và báo cáo kết quả trong thực nghiệm này tuân thủ quy ước sau:
+\begin{itemize}[leftmargin=1.8em, itemsep=2pt, topsep=4pt]
+    \item \textbf{Độ đo lựa chọn mô hình (\emph{model selection}):} Sử dụng \texttt{PR-AUC} (phương trình~\eqref{eq:metric_prauc}) trên tập kiểm định $\mathcal{V}_{\text{val}}$ làm tiêu chí lựa chọn và lưu trạng thái trọng số tốt nhất (\emph{best checkpoint}) qua trọn vẹn số chu kỳ huấn luyện (không áp dụng dừng sớm), vì \texttt{PR-AUC} phản ánh trung thực nhất năng lực nhận diện lớp gian lận thiểu số ($14{,}53\%$).
+    \item \textbf{Độ đo đối sánh xếp hạng toàn cục:} Báo cáo song song chỉ số \texttt{ROC-AUC} (phương trình~\eqref{eq:metric_rocauc}) nhằm đối chiếu trực tiếp với các kết quả chuẩn trong \emph{Graph Neural Networks in Action} \cite{broadwater2023gnn} cùng các nghiên cứu phát hiện gian lận trên \texttt{YelpChi} \cite{rayana2015collective, liu2021pcgnn}.
+    \item \textbf{Độ đo đánh giá quyết định nhị phân:} Báo cáo đồng thời hai chỉ số \texttt{Macro-F1} (phương trình~\eqref{eq:metric_macrof1}) và \texttt{GMean} (phương trình~\eqref{eq:metric_gmean}) tại cả mốc mặc định $\tau = 0{,}50$ lẫn ngưỡng tối ưu $\tau^*$ (xác định trên tập $\mathcal{V}_{\text{val}}$ theo phương trình~\eqref{eq:threshold_moving}) để định lượng trực tiếp hiệu quả dịch chuyển ngưỡng.
+\end{itemize}
+
+\section{Kết quả thực nghiệm, so sánh và thảo luận}
+\label{sec:exp_results}
+
+Toàn bộ thí nghiệm được triển khai trên nền tảng Kaggle sử dụng GPU NVIDIA Tesla T4 (PyTorch \texttt{2.6.0+cu124}, PyTorch Geometric \texttt{2.8.1}) với hạt giống cố định \texttt{SEED = 42}. Với cấu hình gọn nhẹ $6.914$ tham số và bộ lấy mẫu \texttt{NeighborLoader([15, 10])}, quá trình huấn luyện trọn vẹn $\numEpochsExp$ chu kỳ tiêu tốn $69{,}3$ giây đối với \texttt{GAT} và $83{,}7$ giây đối với \texttt{GATv2}. Sau khi nạp lại trạng thái trọng số tốt nhất theo \texttt{Val PR-AUC} và cố định ngưỡng tối ưu $\tau^*$ trên tập kiểm định ($9.191$ nút), cả hai mô hình được chấm điểm một lần duy nhất trên tập kiểm tra gồm $18.382$ nút ($2.671$ bài gian lận, $15.711$ bài bình thường).
+
+\subsection{Đối sánh hiệu năng tổng hợp và phân tích ma trận nhầm lẫn}
+Bảng~\ref{tab:main_results} tổng hợp kết quả đối sánh giữa \texttt{GAT} và \texttt{GATv2} trên cả bốn độ đo độc lập ngưỡng (\texttt{ROC-AUC}, \texttt{PR-AUC}) và phụ thuộc ngưỡng (\texttt{Macro-F1}, \texttt{GMean}) tại ngưỡng tối ưu $\tau^*$. Song song đó, Bảng~\ref{tab:confusion_threshold} đối chiếu trực tiếp bốn thành phần ma trận nhầm lẫn ($\text{TP}, \text{FP}, \text{FN}, \text{TN}$) giữa ngưỡng mặc định $\tau = 0{,}50$ và ngưỡng tối ưu $\tau^*$ nhằm định lượng hiệu quả thực tế của chiến lược dịch chuyển ngưỡng quyết định (\emph{Threshold Moving}) đã xây dựng ở Mục~\ref{sec:imbalance_threshold}.
+
+% --- BẢNG 4.2: So sánh hiệu năng tổng hợp trên tập kiểm tra ---
+\begin{table}[H]
+\centering
+\caption{So sánh hiệu năng phát hiện gian lận trên tập kiểm tra (Test Set -- 18.382 nút)}
+\label{tab:main_results}
+\renewcommand{\arraystretch}{1.3}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{l c c c c c}
+\toprule
+\textbf{Mô hình} & \textbf{Ngưỡng $\tau^*$} & \textbf{ROC-AUC} & \textbf{PR-AUC} & \textbf{Macro-F1} & \textbf{GMean} \\
+\midrule
+\texttt{GAT} (Veli\v{c}kovi\'{c} et al. \cite{velickovic2018gat}) & \gatOptTau & \gatROCAUC & \gatPRAUC & \gatMacroFone & \gatGMean \\
+\textbf{\texttt{GATv2}} (Brody et al. \cite{brody2022gatv2}) & \textbf{\gatvtwoOptTau} & \textbf{\gatvtwoROCAUC} & \textbf{\gatvtwoPRAUC} & \textbf{\gatvtwoMacroFone} & \textbf{\gatvtwoGMean} \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+Từ số liệu trên Bảng~\ref{tab:main_results}, cơ chế chú ý động \texttt{GATv2} thể hiện ưu thế vượt trội toàn diện trước cơ chế chú ý tĩnh \texttt{GAT} trên cả bốn chỉ số đánh giá dù sử dụng đúng cùng số lượng tham số ($6.914$ tham số) và chỉ tăng nhẹ thời gian huấn luyện thêm $14{,}4$ giây. Cụ thể, \texttt{GATv2} đạt \texttt{ROC-AUC} nhỉnh hơn ($\gatvtwoROCAUC$ so với $\gatROCAUC$), và đặc biệt cải thiện rõ rệt \texttt{PR-AUC} từ $\gatPRAUC$ lên $\gatvtwoPRAUC$ ($+0{,}0306$, tương đương mức tăng tương đối $+8{,}0\%$, cao gấp $2{,}84$ lần tỷ lệ nền gian lận $0{,}1453$). Trên nhóm độ đo phụ thuộc ngưỡng, \texttt{GATv2} tiếp tục dẫn đầu với \texttt{Macro-F1} đạt $\gatvtwoMacroFone$ (so với $\gatMacroFone$ của \texttt{GAT}) và \texttt{GMean} đạt $\gatvtwoGMean$ (so với $\gatGMean$ của \texttt{GAT}). Kết quả này xác nhận trực tiếp lợi ích của phép biến đổi chú ý động theo từng nút truy vấn (phương trình~\eqref{eq:gatv2_score}) trong việc phân tách láng giềng cùng lớp khỏi các cạnh ngụy trang dị lớp.
+
+% --- BẢNG 4.3: Phân tích Ma trận nhầm lẫn và độ nhạy ngưỡng quyết định ---
+\begin{table}[H]
+\centering
+\caption{Phân tích ma trận nhầm lẫn và ảnh hưởng của ngưỡng quyết định $\tau$ trên tập kiểm tra}
+\label{tab:confusion_threshold}
+\renewcommand{\arraystretch}{1.3}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{l c r r r r c c}
+\toprule
+\textbf{Mô hình} & \textbf{Ngưỡng $\tau$} & \textbf{TP} & \textbf{FP} & \textbf{FN} & \textbf{TN} & \textbf{Macro-F1} & \textbf{GMean} \\
+\midrule
+\multirow{2}{*}{\texttt{GAT}} & Mặc định ($0{,}50$) & \gatTauDefTP & \gatTauDefFP & \gatTauDefFN & \gatTauDefTN & \gatTauDefFone & \gatTauDefGM \\
+ & Tối ưu ($\tau^* = \gatOptTau$) & \gatTauOptTP & \gatTauOptFP & \gatTauOptFN & \gatTauOptTN & \gatMacroFone & \gatGMean \\
+\midrule
+\multirow{2}{*}{\texttt{GATv2}} & Mặc định ($0{,}50$) & \gatvtwoTauDefTP & \gatvtwoTauDefFP & \gatvtwoTauDefFN & \gatvtwoTauDefTN & \gatvtwoTauDefFone & \gatvtwoTauDefGM \\
+ & Tối ưu ($\tau^* = \gatvtwoOptTau$) & \gatvtwoTauOptTP & \gatvtwoTauOptFP & \gatvtwoTauOptFN & \gatvtwoTauOptTN & \gatvtwoMacroFone & \gatvtwoGMean \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+Phân tích chi tiết ma trận nhầm lẫn tại Bảng~\ref{tab:confusion_threshold} làm sáng tỏ hai phát hiện quan trọng:
+\begin{itemize}[leftmargin=1.8em, itemsep=2pt, topsep=4pt]
+    \item \textbf{Bằng chứng thực nghiệm về bẫy mất cân bằng lớp tại $\tau = 0{,}50$:} Do huấn luyện bằng hàm mất mát entropy chéo chuẩn trên tập dữ liệu chỉ có $14{,}53\%$ mẫu dương tính, xác suất dự đoán hậu nghiệm phân bố thấp sát tỷ lệ nền. Nếu giữ nguyên ngưỡng mặc định $0{,}50$, cả hai mô hình gần như chỉ dự đoán lớp đa số: \texttt{GAT} chỉ phát hiện đúng $\gatTauDefTP / 2.671$ bài gian lận ($\text{Recall} = 5{,}99\%$, $\text{GMean} = \gatTauDefGM$), còn \texttt{GATv2} chỉ bắt được $\gatvtwoTauDefTP / 2.671$ bài ($\text{Recall} = 1{,}46\%$, $\text{GMean} = \gatvtwoTauDefGM$), bỏ sót trên $94\text{--}98\%$ hành vi gian lận dù năng lực xếp hạng \texttt{ROC-AUC} đạt gần $0{,}75$.
+    \item \textbf{Hiệu quả dịch chuyển ngưỡng và ưu thế Pareto của \texttt{GATv2}:} Khi hạ ngưỡng quyết định về mốc tối ưu tìm trên tập kiểm định ($\tau^* = \gatOptTau$ cho \texttt{GAT} và $\tau^* = \gatvtwoOptTau$ cho \texttt{GATv2}), số bài gian lận phát hiện đúng ($\text{TP}$) tăng vọt gấp $7{,}15$ lần ở \texttt{GAT} ($\gatTauDefTP \to \gatTauOptTP$) và gấp $29{,}4$ lần ở \texttt{GATv2} ($\gatvtwoTauDefTP \to \gatvtwoTauOptTP$), đưa \texttt{GMean} tăng tương ứng gấp $2{,}52$ lần và $5{,}14$ lần. Đáng chú ý, so sánh trực tiếp tại ngưỡng tối ưu cho thấy \texttt{GATv2} đạt ưu thế \emph{vượt trội Pareto} trước \texttt{GAT}: vừa phát hiện nhiều hơn $4$ bài gian lận ($\gatvtwoTauOptTP$ so với $\gatTauOptTP$, $\text{Recall} = 42{,}98\%$), vừa cắt giảm được $177$ cảnh báo giả ($\text{FP}$ giảm $10{,}0\%$ từ $\gatTauOptFP$ xuống $\gatvtwoTauOptFP$, nâng \texttt{Precision} lên $41{,}93\%$ so với $39{,}30\%$ của \texttt{GAT}).
+\end{itemize}
+
+\subsection{Trực quan hóa quá trình hội tụ, đường cong ROC/PR và độ nhạy ngưỡng}
+
+Diễn biến huấn luyện trọn vẹn $\numEpochsExp$ chu kỳ của hai mô hình được thể hiện trên Hình~\ref{fig:training_curves}. Trên Hình~\ref{fig:training_curves}(a), hàm mất mát Cross-Entropy giảm đều và mượt từ khoảng $0{,}45\text{--}0{,}46$ xuống vùng $0{,}365$ đối với \texttt{GAT} và $0{,}353$ đối với \texttt{GATv2}, khẳng định tác dụng ổn định hóa đạo hàm của \texttt{BatchNorm1d} khi huấn luyện theo lô nhỏ. Kể từ chu kỳ thứ $15$ trở đi, đường mất mát của \texttt{GATv2} tách hẳn xuống thấp hơn \texttt{GAT}, kéo theo chỉ số \texttt{Val PR-AUC} trên Hình~\ref{fig:training_curves}(b) duy trì khoảng cách vượt trội nhất quán và đạt đỉnh $0{,}4212$ tại chu kỳ $77$ (so với đỉnh $0{,}3634$ cùng tại chu kỳ $77$ của \texttt{GAT}). Quan sát nửa sau chu kỳ cho thấy \texttt{Val PR-AUC} có những nhịp dao động tự nhiên do lấy mẫu láng giềng ngẫu nhiên (chẳng hạn \texttt{GATv2} giảm về $0{,}3816$ ở chu kỳ $80$), minh chứng rõ tính thiết yếu của cơ chế luôn lưu trạng thái trọng số tốt nhất (\emph{best checkpoint}) theo tập kiểm định.
+
+% --- HÌNH 4.3: Đường cong hội tụ huấn luyện ---
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.93\textwidth]{figures/exp_01_training_curves.png}
+\caption{Diễn biến hàm mất mát huấn luyện (Cross-Entropy) và chỉ số PR-AUC trên tập kiểm định qua 80 chu kỳ}
+\label{fig:training_curves}
+\end{figure}
+
+Hình~\ref{fig:roc_pr_curves} đối chiếu chất lượng xếp hạng xác suất của hai mô hình trên tập kiểm tra. Trên biểu đồ ROC (Hình~\ref{fig:roc_pr_curves}(a)), cả hai mô hình đạt diện tích gần tương đương ($\gatvtwoROCAUC$ so với $\gatROCAUC$), nhưng đường cong \texttt{GATv2} tách cao hơn rõ rệt ở vùng tỷ lệ dương tính giả thấp ($\text{FPR} < 0{,}25$) -- vùng vận hành quan trọng nhất của hệ thống phát hiện gian lận. Sự khác biệt này bộc lộ trực diện trên đường cong Precision--Recall (Hình~\ref{fig:roc_pr_curves}(b)): trong vùng độ phủ thực tiễn $\text{Recall} \in [0{,}05;\, 0{,}45]$, \texttt{GATv2} duy trì độ chính xác dự đoán dương (\texttt{Precision}) cao hơn \texttt{GAT} đáng kể, giúp thu hẹp số lượng bài đánh giá bình thường bị gắn cờ nhầm.
+
+% --- HÌNH 4.4: Đường cong ROC và Precision-Recall ---
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.93\textwidth]{figures/exp_02_roc_pr_curves.png}
+\caption{So sánh đường cong ROC và đường cong Precision--Recall giữa \texttt{GAT} và \texttt{GATv2} trên tập kiểm tra}
+\label{fig:roc_pr_curves}
+\end{figure}
+
+Cuối cùng, Hình~\ref{fig:threshold_sensitivity} trực quan hóa độ nhạy của bốn chỉ số \texttt{Precision}, \texttt{Recall}, \texttt{Macro-F1} và \texttt{GMean} khi quét ngưỡng $\tau \in [0{,}05;\, 0{,}95]$ trên tập kiểm định. Ở cả hai mô hình, đường cong \texttt{Macro-F1} (nét đỏ đậm) đạt cực đại rõ ràng tại vùng ngưỡng thấp ($\tau^* = \gatOptTau$ với \texttt{GAT} trên Hình~\ref{fig:threshold_sensitivity}(a) và $\tau^* = \gatvtwoOptTau$ với \texttt{GATv2} trên Hình~\ref{fig:threshold_sensitivity}(b)) -- nơi đường \texttt{Precision} và đường \texttt{Recall} giao nhau cân bằng. Ngược lại, khi đẩy ngưỡng lên mốc mặc định $0{,}50$ (đường chấm dọc) hoặc cao hơn, đường \texttt{Recall} suy giảm sát $0$, kéo \texttt{GMean} tụt dốc còn \texttt{Macro-F1} bẹt ngang ở mức $\approx 0{,}47\text{--}0{,}52$. Đỉnh \texttt{Macro-F1} của \texttt{GATv2} cao hơn và đạt độ dốc \texttt{Precision} tăng nhanh hơn ngay từ $\tau \in [0{,}08;\, 0{,}25]$, phản ánh khả năng tách biệt xác suất giữa hai lớp sắc bén hơn so với \texttt{GAT}.
+
+% --- HÌNH 4.5: Phân tích độ nhạy ngưỡng quyết định tau ---
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.93\textwidth]{figures/exp_03_threshold_sensitivity.png}
+\caption{Biến thiên các chỉ số Precision, Recall, Macro-F1 và GMean theo ngưỡng phân loại $\tau$ trên tập kiểm định}
+\label{fig:threshold_sensitivity}
+\end{figure}
+
+\subsection{Thảo luận về cơ chế chú ý và giới hạn cấu trúc của đồ thị đồng nhất}
+Các bằng chứng định lượng thu được ở hai tiểu mục trên (Bảng~\ref{tab:main_results}, Bảng~\ref{tab:confusion_threshold} và Hình~\ref{fig:training_curves}--\ref{fig:threshold_sensitivity}) khẳng định cơ chế chú ý động \texttt{GATv2} khắc phục hiệu quả điểm yếu xếp hạng cố định của \texttt{GAT}, cải thiện đồng thời cả bốn độ đo và giảm $10{,}0\%$ cảnh báo giả trên cùng ngân sách tham số. Tuy nhiên, ngay cả ở mô hình tốt nhất là \texttt{GATv2} tại $\tau^* = \gatvtwoOptTau$, vẫn còn $\gatvtwoTauOptFN$ bài gian lận bị bỏ sót ($57{,}02\%$ tổng số mẫu gian lận trên tập kiểm tra). Điều này phản ánh một \emph{trần hiệu năng mang tính cấu trúc} khi vận hành trên đồ thị đồng nhất: do ba quan hệ \textit{R-U-R}, \textit{R-T-R} và \textit{R-S-R} bị gộp chung và $81{,}62\%$ láng giềng quanh nút gian lận là bài bình thường (Mục~\ref{sec:eda_do_thi}), bộ lấy mẫu ngẫu nhiên \texttt{NeighborLoader} vẫn đưa lượng lớn cạnh ngụy trang vào vùng lân cận cục bộ trước khi cơ chế chú ý kịp lọc bỏ, mở đường tự nhiên cho hướng mở rộng đa quan hệ ở Chương~\ref{chap:ket_luan}.
