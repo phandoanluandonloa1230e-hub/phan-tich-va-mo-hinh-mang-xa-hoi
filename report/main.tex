@@ -28,6 +28,7 @@
 \usepgfplotslibrary{groupplots}
 \usepackage{float}
 \usepackage{placeins}
+\usepackage{flafter}
 \usepackage{acronym}
 \usepackage[bottom,perpage]{footmisc}
 \usepackage[fontsize=13pt]{scrextend}
@@ -112,7 +113,15 @@
   \ifnum\c@secnumdepth > \m@ne \@chapapp\ \thechapter.\ \fi #1}}{}}
 \renewcommand{\sectionmark}[1]{\markboth{\scshape\MakeLowercase{%
   \ifnum\c@secnumdepth > \m@ne \thesection.\ \fi #1}}{}}
+% Tránh để LaTeX căn giữa float đơn độc giữa trang trống
+\setlength{\@fptop}{0pt}
 \makeatother
+
+% Nới lỏng tỷ lệ chứa hình/bảng cùng văn bản để hạn chế tối đa trang float lẻ
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.10}
+\renewcommand{\floatpagefraction}{0.75}
 
 \usepackage{uit-thesis}
 \input{misc/metrics_placeholders.tex}
