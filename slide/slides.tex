@@ -1,0 +1,212 @@
+% !TEX program = xelatex
+\documentclass[aspectratio=169,10pt]{beamer}
+
+% --- Theme & Clean Flat Styling (Beamer Skill Reference) ---
+\usetheme{Madrid}
+\usecolortheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{bibliography item}{\insertbiblabel}
+
+% --- Fonts (XeLaTeX / Tectonic with full Vietnamese support) ---
+\usepackage{fontspec}
+\setmainfont{Arial}
+\setsansfont{Arial}
+\setmonofont{Consolas}
+
+% --- Core Packages ---
+\usepackage{amsmath,amssymb,booktabs,mathtools}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+\usepackage[open,openlevel=1]{bookmark}
+\hypersetup{
+  unicode=true,
+  pdftitle={Phát hiện bài đánh giá gian lận bằng GAT và GATv2 -- Đề tài 13},
+  pdfauthor={Phan Doãn Luân, Phạm Đức Hải, Nguyễn Ngọc Quang}
+}
+
+% --- Color-blind safe palette + High-contrast UIT Navy ---
+\definecolor{uitnavy}{HTML}{003B73}
+\definecolor{uitsky}{HTML}{EBF3FA}
+\definecolor{positive}{HTML}{0173B2}       % blue (correct, advantage)
+\definecolor{negative}{HTML}{C24E00}       % high-contrast vermilion-orange (limitation)
+\definecolor{emphasis}{HTML}{007E5B}       % high-contrast green (key finding)
+\definecolor{neutral}{gray}{0.42}          % muted context
+\definecolor{boxbg}{HTML}{F5F7FA}
+\definecolor{warnbg}{HTML}{FFF5EE}
+\definecolor{okbg}{HTML}{EFFAF5}
+
+\setbeamercolor{structure}{fg=uitnavy}
+\setbeamercolor{palette primary}{bg=uitnavy,fg=white}
+\setbeamercolor{palette secondary}{bg=uitnavy!85!black,fg=white}
+\setbeamercolor{palette tertiary}{bg=uitnavy!70!black,fg=white}
+\setbeamercolor{frametitle}{bg=uitnavy,fg=white}
+\setbeamercolor{title}{bg=uitnavy,fg=white}
+\setbeamercolor{block title}{bg=uitnavy,fg=white}
+\setbeamercolor{block body}{bg=boxbg,fg=black}
+\setbeamercolor{block title alerted}{bg=negative,fg=white}
+\setbeamercolor{block body alerted}{bg=warnbg,fg=black}
+\setbeamercolor{block title example}{bg=emphasis,fg=white}
+\setbeamercolor{block body example}{bg=okbg,fg=black}
+\setbeamercolor{bibliography entry author}{fg=uitnavy}
+\setbeamercolor{bibliography entry title}{fg=black}
+\setbeamercolor{bibliography entry note}{fg=neutral}
+
+% --- Semantic Emphasis Macros (Beamer Skill) ---
+\newcommand{\pos}[1]{\textcolor{positive}{\textbf{#1}}}
+\newcommand{\con}[1]{\textcolor{negative}{\textbf{#1}}}
+\newcommand{\HL}[1]{\textcolor{emphasis}{\textbf{#1}}}
+\newcommand{\muted}[1]{\textcolor{neutral}{#1}}
+
+% --- Flat Modern Cover Template (No heavy 1990s drop-shadow) ---
+\setbeamertemplate{title page}{%
+  \vbox{}%
+  \vfill%
+  \begin{centering}%
+    \includegraphics[height=1.35cm]{../latex-report/misc/uit_logo.pdf}\par%
+    \vspace{0.7em}%
+    \begin{beamercolorbox}[sep=9pt,center,rounded=true,wd=0.94\textwidth]{title}%
+      \usebeamerfont{title}\textbf{\inserttitle}\par%
+      \ifx\insertsubtitle\@empty\else%
+        \vspace{0.35em}%
+        {\usebeamerfont{subtitle}\usebeamercolor[fg]{title}\insertsubtitle\par}%
+      \fi%
+    \end{beamercolorbox}%
+    \vspace{0.9em}%
+    {\usebeamerfont{author}\insertauthor\par}%
+    \vspace{0.6em}%
+    {\usebeamerfont{institute}\insertinstitute\par}%
+    \vspace{0.6em}%
+    {\usebeamerfont{date}\insertdate\par}%
+  \end{centering}%
+  \vfill%
+}
+
+% --- Clean Compact Footline ---
+\setbeamertemplate{footline}{%
+  \leavevmode%
+  \hbox{%
+    \begin{beamercolorbox}[wd=.36\paperwidth,ht=2.2ex,dp=0.9ex,leftskip=1.2em]{author in head/foot}%
+      \usebeamerfont{author in head/foot}IE233.G11.CN1.CNTT -- Nhóm Đề tài 13 (UIT)
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.48\paperwidth,ht=2.2ex,dp=0.9ex,center]{title in head/foot}%
+      \usebeamerfont{title in head/foot}Phát hiện bài đánh giá gian lận bằng GAT \& GATv2
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.16\paperwidth,ht=2.2ex,dp=0.9ex,rightskip=1.2em]{date in head/foot}%
+      \hfill\usebeamerfont{date in head/foot}\insertframenumber{} / \inserttotalframenumber
+    \end{beamercolorbox}%
+  }%
+  \vskip0pt%
+}
+
+% --- Metadata ---
+\title[Phát hiện gian lận đánh giá bằng GAT \& GATv2]{%
+  Ứng dụng Mạng nơ-ron đồ thị trong phát hiện\\
+  bài đánh giá gian lận trên mạng xã hội%
+}
+\subtitle{Phân tích thực nghiệm mô hình GAT và GATv2 trên bộ dữ liệu YelpChi}
+\author[Phan Doãn Luân, Phạm Đức Hải, Nguyễn Ngọc Quang]{%
+  \small Phan Doãn Luân (24730111) \;\textbullet\;
+  Phạm Đức Hải (24730095) \;\textbullet\;
+  Nguyễn Ngọc Quang (24730135)%
+}
+\institute[UIT -- ĐHQG-HCM]{%
+  Môn học: Phân tích và mô hình mạng xã hội (\texttt{IE233.G11.CN1.CNTT})\\
+  Giảng viên hướng dẫn: \textbf{ThS. Hà Lê Hoài Trung}\\[0.15em]
+  Trường Đại học Công nghệ Thông tin -- ĐHQG-HCM%
+}
+\date{Thành phố Hồ Chí Minh, 2026}
+
+\begin{document}
+
+% ==============================================================================
+% SLIDE 1: TRANG BÌA (Lướt nhanh 20s -- Speaker #1)
+% ==============================================================================
+\begin{frame}[plain]
+  \pdfbookmark[1]{Trang bìa}{slide01}
+  \titlepage
+\end{frame}
+
+% ==============================================================================
+% PHẦN 1: ĐẶT VẤN ĐỀ & DỮ LIỆU YELPCHI
+% ==============================================================================
+
+% ==============================================================================
+% SLIDE 2: VÌ SAO CẦN BIỂU DIỄN BẰNG ĐỒ THỊ? (50s -- Speaker #1)
+% ==============================================================================
+\begin{frame}{Vì sao cần biểu diễn dữ liệu đánh giá bằng đồ thị?}
+  \pdfbookmark[1]{1. Đặt vấn đề \& Dữ liệu YelpChi}{sec1}
+  \pdfbookmark[2]{1.1 Vì sao cần biểu diễn bằng đồ thị?}{slide02}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.46\textwidth}
+      \begin{block}{Bối cảnh bài toán}
+        \footnotesize
+        \begin{itemize}
+          \item Hơn \pos{90\%} người dùng tham khảo đánh giá trước khi mua hàng.
+          \item Khoảng \con{20--30\%} bài viết có dấu hiệu không trung thực.
+          \item Nhãn \texttt{YelpChi} từ bộ lọc Yelp: \textit{bình thường / không bị lọc} ($y=0$) và \textit{bị lọc / gian lận} ($y=1$).
+        \end{itemize}
+      \end{block}
+      \vspace{0.25em}
+      \begin{exampleblock}{Hạn chế của văn bản đơn lẻ}
+        \footnotesize
+        \begin{itemize}
+          \item Bài giả mạo dễ bắt chước văn phong tự nhiên.
+          \item Cần kết hợp \HL{hành vi tài khoản} và \HL{mối quan hệ đồ thị}.
+        \end{itemize}
+      \end{exampleblock}
+    \end{column}
+
+    \begin{column}{0.51\textwidth}
+      \footnotesize\textbf{Hai bài đánh giá 5 sao cùng một nhà hàng (họ Yelp):}\par
+      \vspace{0.25em}
+      \begin{block}{\texttt{\#938} (5 sao) -- Bình thường / không bị lọc ($y=0$)}
+        \footnotesize\textit{``I had the braised lamb sandwich and was one of the best sandwiches of my life. Do yourself a favour and try this place! Friendly service and cosy atmosphere.''}
+      \end{block}
+      \vspace{0.2em}
+      \begin{alertblock}{\texttt{\#932} (5 sao) -- Bị lọc / Gian lận ($y=1$)}
+        \footnotesize\textit{``Stopped in for lunch today and couldn't believe how delicious everything was! My boyfriend and I shared an avgolemono soup, lamb sandwich, spanakoptikia and baklava...''}
+      \end{alertblock}
+      \vspace{0.2em}
+      \scriptsize\muted{Cả hai đều kể món ăn cụ thể và khen tự nhiên $\Rightarrow$ cần xét thêm lịch sử và liên kết.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 3: BỘ DỮ LIỆU KẾ THỪA & 32 ĐẶC TRƯNG TIỀN XỬ LÝ (45s -- Speaker #1)
+% ==============================================================================
+\begin{frame}{Dữ liệu \texttt{YelpChi.mat} kế thừa và hệ thống 32 đặc trưng}
+  \pdfbookmark[2]{1.2 Dữ liệu YelpChi.mat kế thừa \& 32 đặc trưng}{slide03}
+  \begin{block}{Kế thừa bộ dữ liệu đã tiền xử lý}
+    \small
+    \begin{itemize}
+      \item \HL{Kế thừa trực tiếp} tệp \texttt{YelpChi.mat} từ kho \texttt{SciDB} (Rayana \& Akoglu, 2015), đã ẩn danh và lược văn bản thô.
+      \item Toàn bộ 32 đặc trưng khác đơn vị được \textbf{chuẩn hóa sẵn về miền \pos{$[0, 1]$}}, chia hai chiều dấu hiệu:
+        \con{H (High)} -- càng gần \texttt{1} càng đáng ngờ; \pos{L (Low)} -- càng gần \texttt{0} càng đáng ngờ.
+    \end{itemize}
+  \end{block}
+
+  \begin{center}
+    \vspace{8pt}
+    \renewcommand{\arraystretch}{1.32}
+    \setlength{\tabcolsep}{4pt}
+    \scriptsize
+    \begin{tabular}{@{}l c c l l@{}}
+      \toprule
+      \textbf{Cấp thực thể} & \textbf{Hành vi} & \textbf{Ngôn ngữ} & \textbf{Đặc trưng tiêu biểu (H / L)} & \textbf{Ý nghĩa phát hiện gian lận} \\
+      \midrule
+      Bài đánh giá (\pos{15}) & 6 & 9 & \texttt{ISR, RD, EXT (H); RL, PP1 (L)} & Viết 1 bài, lệch sao, bài ngắn, ít đại từ ngôi 1. \\
+      Người dùng (\pos{9})   & 8 & 1 & \texttt{avgRD, BST, MNR (H); ETG (L)} & Lệch sao TB, bùng nổ 28 ngày, đăng theo đợt. \\
+      Nhà hàng (\pos{8})     & 7 & 1 & \texttt{MNR, PR, NR (H); ETG (L)} & Tỷ lệ chấm cực đoan, nhịp nhận bài tại nhà hàng. \\
+      \midrule
+      \textbf{Tổng cộng} & \textbf{21} & \textbf{11} & \textbf{32 đặc trưng / nút} & \textbf{Ma trận \texttt{45.954 $\times$ 32} kèm 3 ma trận kề.} \\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+\end{frame}
+
+% -- next is slide 4 -- 
