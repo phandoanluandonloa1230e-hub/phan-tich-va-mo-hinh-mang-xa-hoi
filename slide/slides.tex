@@ -210,3 +210,312 @@
 \end{frame}
 
 % -- next is slide 4 -- 
+% ==============================================================================
+% SLIDE 4: MÔ HÌNH HÓA YELPCHI THÀNH ĐỒ THỊ (40s -- Speaker #1)
+% ==============================================================================
+\begin{frame}{Mô hình hóa dữ liệu YelpChi thành đồ thị}
+  \pdfbookmark[2]{1.3 Mô hình hóa YelpChi thành đồ thị}{slide04}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.45\textwidth}
+      \begin{block}{Cấu trúc nút, cạnh trong \texttt{YelpChi.mat}}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{Nút ($\mathcal{V}$):} \pos{45.954} bài đánh giá, mỗi nút mang véc-tơ \pos{32} đặc trưng chuẩn hóa $[0,1]$.
+          \item \textbf{3 loại cạnh ($\mathcal{E}$):}
+            \begin{itemize}
+              \footnotesize
+              \item \texttt{R-U-R}: cùng người dùng viết.
+              \item \texttt{R-T-R}: cùng nhà hàng, cùng tháng.
+              \item \texttt{R-S-R}: cùng nhà hàng, cùng mức sao.
+            \end{itemize}
+          \item \textbf{Đồ thị đồng nhất:} gộp 3 ma trận kề thành \pos{3.846.979} cạnh vô hướng.
+          \item \textbf{Bài toán:} Phân loại nút nhị phân bán giám sát.
+        \end{itemize}
+      \end{block}
+    \end{column}
+
+    \begin{column}{0.53\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{../latex-report/figures/eda_networkx_homo_vs_hetero.png}
+      \par\scriptsize\muted{Cụm 19 bài quanh nút gian lận \texttt{\#38449}: (a) Đồ thị đồng nhất; (b) Tách 3 quan hệ làm nổi rõ cụm cùng tác giả \texttt{R-U-R} (đỏ).}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 4: HAI KHÓ KHĂN CHÍNH CỦA YELPCHI (1:20 -- Speaker #1)
+% ==============================================================================
+\begin{frame}{Hai khó khăn chính của dữ liệu YelpChi}
+  \pdfbookmark[2]{1.4 Hai khó khăn chính của YelpChi}{slide05}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.43\textwidth}
+      \centering
+      \includegraphics[width=0.95\textwidth]{../latex-report/figures/eda_class_imbalance.png}
+      \vspace{0.2em}
+      \begin{alertblock}{1. Mất cân bằng lớp (5,88 : 1)}
+        \footnotesize
+        \begin{itemize}
+          \item Gian lận chỉ chiếm \con{14,53\%} (6.677 nút).
+          \item Đoán toàn bộ bình thường vẫn đạt \texttt{Accuracy = 85,47\%} $\Rightarrow$ cần bộ độ đo riêng.
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+
+    \begin{column}{0.55\textwidth}
+      \footnotesize\textbf{2. Tỷ lệ cạnh dị lớp cao quanh nút gian lận:}
+      \begin{center}
+        \vspace{2pt}
+        \renewcommand{\arraystretch}{1.15}
+        \setlength{\tabcolsep}{3.5pt}
+        \scriptsize
+        \begin{tabular}{@{}l r r r r@{}}
+          \toprule
+          \textbf{Quan hệ} & \textbf{Số cạnh} & \textbf{Bậc TB} & \textbf{\shortstack[r]{Đồng nhãn\\toàn cục}} & \textbf{\shortstack[r]{Đồng nhãn\\lớp gian lận}} \\
+          \midrule
+          \texttt{R-U-R} & 49.315 & 2,15 & 99,64\% & \pos{90,89\%} \\
+          \texttt{R-T-R} & 573.616 & 24,96 & 75,93\% & 17,64\% \\
+          \texttt{R-S-R} & 3.402.743 & 148,09 & 77,22\% & 18,57\% \\
+          \midrule
+          \textbf{Đồng nhất} & \textbf{3.846.979} & \textbf{167,43} & \textbf{77,30\%} & \con{18,38\%} \\
+          \bottomrule
+        \end{tabular}
+      \end{center}
+      \vspace{-2pt}
+      {\fontsize{6.8}{8}\selectfont\muted{\textit{Đồng nhãn:} tỷ lệ cạnh nối hai bài đánh giá cùng nhãn (cùng bình thường hoặc cùng gian lận).}}\par
+      \vspace{3pt}
+      \begin{block}{Hệ quả với mô hình GNN}
+        \footnotesize
+        \begin{itemize}
+          \item \texttt{R-S-R} chiếm \con{88,45\%} tổng số cạnh, lấn át \texttt{R-U-R}.
+          \item Quanh nút gian lận, \con{81,62\%} cạnh nối sang nút bình thường.
+          \item Cần cơ chế \HL{chú ý} để gán trọng số có chọn lọc.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% PHẦN 2: CƠ SỞ MÔ HÌNH & KIẾN TRÚC GAT / GATv2
+% ==============================================================================
+
+% ==============================================================================
+% SLIDE 6: GNN THƯỜNG -- KHUNG TRUYỀN THÔNG ĐIỆP & HẠN CHẾ (45s -- Speaker #2)
+% ==============================================================================
+\begin{frame}{Mạng nơ-ron đồ thị (GNN): Truyền thông điệp và hạn chế gom đều}
+  \pdfbookmark[1]{2. Cơ sở mô hình: GNN, GAT \& GATv2}{sec2}
+  \pdfbookmark[2]{2.1 GNN: Khung truyền thông điệp \& Hạn chế gom đều}{slide06}
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.45cm,
+    inp/.style={rectangle, draw=uitnavy, fill=uitsky, rounded corners=3pt, thick, minimum height=0.92cm, text width=2.45cm, align=center, font=\scriptsize},
+    mpstep/.style={rectangle, draw=emphasis, fill=okbg, rounded corners=3pt, thick, minimum height=0.92cm, text width=2.85cm, align=center, font=\scriptsize},
+    outb/.style={rectangle, draw=positive, fill=uitsky, rounded corners=3pt, very thick, minimum height=0.92cm, text width=2.20cm, align=center, font=\scriptsize\bfseries},
+    arr/.style={-{Stealth[length=5pt]}, thick, draw=uitnavy}
+  ]
+    \node[inp] (in) {\textbf{Đầu vào tầng $l$}\\$\mathbf{h}_i^{(l-1)}$ và láng giềng\\$\{\mathbf{h}_j^{(l-1)}\}_{j \in \mathcal{N}(i)}$};
+    \node[mpstep, right=of in] (s1) {\textbf{1. Khởi tạo thông điệp}\\Chiếu tuyến tính\\$\mathbf{m}_{j \to i}^{(l)} = \mathbf{W}\mathbf{h}_j^{(l-1)}$};
+    \node[mpstep, right=of s1] (s2) {\textbf{2. Tổng hợp lân cận}\\Toán tử bất biến thứ tự\\(\texttt{Tổng} / \texttt{Trung bình})};
+    \node[outb, right=of s2] (s3) {\textbf{3. Cập nhật biểu diễn}\\Kết hợp $\mathbf{h}_i^{(l-1)}$\\$\to \mathbf{h}_i^{(l)}$};
+
+    \draw[arr] (in) -- (s1);
+    \draw[arr] (s1) -- (s2);
+    \draw[arr] (s2) -- (s3);
+  \end{tikzpicture}
+
+  \vspace{0.45em}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{block}{Đặc trưng chung của GNN: Độ sâu 2--3 tầng}
+        \footnotesize
+        \begin{itemize}
+          \item Mạng $L$ tầng mở rộng vùng tiếp nhận ra $L$ bước nhảy quanh mỗi nút.
+          \item \textbf{Mọi kiến trúc GNN} (gồm cả \texttt{GAT}, \texttt{GATv2}) thường giới hạn ở \pos{2--3 tầng} nhằm tránh hiện tượng \con{quá làm mịn} (\textit{over-smoothing}).
+          \item Trên \texttt{YelpChi} dày cục bộ (bậc TB \texttt{167,43}, phân cụm \texttt{0,78}), mô hình sử dụng \HL{2 tầng}.
+        \end{itemize}
+      \end{block}
+    \end{column}
+
+    \begin{column}{0.485\textwidth}
+      \begin{alertblock}{Hạn chế của GNN thường $\to$ Cơ sở chuyển sang GAT}
+        \footnotesize
+        \begin{itemize}
+          \item Các toán tử tổng hợp cơ bản (\texttt{Trung bình}, \texttt{Tổng}) gán trọng số \con{đồng đều} cho mọi láng giềng, không xét đặc trưng cặp nút.
+          \item Với \con{81,62\%} cạnh quanh nút gian lận nối sang nút bình thường (Slide 5), phép gom đều làm loãng tín hiệu của lớp thiểu số.
+          \item Cần cơ chế \HL{tự chú ý (\texttt{GAT})} để học trọng số chọn lọc theo từng cạnh.
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 7: GAT (2018) -- TỰ CHÚ Ý ĐỒ THỊ & HẠN CHẾ CHÚ Ý TĨNH (1:05 -- Speaker #2)
+% ==============================================================================
+\begin{frame}{Mạng chú ý đồ thị (GAT, 2018) và hạn chế “chú ý tĩnh”}
+  \pdfbookmark[2]{2.2 GAT: Tự chú ý đồ thị \& Hạn chế chú ý tĩnh}{slide07}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.51\textwidth}
+      \begin{block}{Cơ chế tự chú ý và chú ý đa đầu (Veli\v{c}kovi\'{c} et al., 2018)}
+        \scriptsize
+        \begin{enumerate}
+          \item \textbf{Tính điểm tương hợp thô} (có mặt nạ cấu trúc \& vòng tự thân):
+            \[
+              e_{ij} = \operatorname{LeakyReLU}\!\left(\mathbf{a}^\top[\mathbf{W}\mathbf{h}_i \,\|\, \mathbf{W}\mathbf{h}_j]\right)
+            \]
+          \item \textbf{Chuẩn hóa \texttt{Softmax}} trên lân cận $\mathcal{N}(i) \cup \{i\}$:
+            \[
+              \alpha_{ij} = \frac{\exp(e_{ij})}{\sum_{k \in \mathcal{N}(i) \cup \{i\}} \exp(e_{ik})}
+            \]
+          \item \textbf{Tổng hợp có trọng số \& hàm \texttt{ELU}:} $\mathbf{h}'_i = \sigma\!\left(\sum_j \alpha_{ij}\mathbf{W}\mathbf{h}_j\right)$; dùng song song \pos{$K$ đầu chú ý} (ghép nối ở tầng ẩn, trung bình hoặc 1 đầu ở tầng cuối); độ phức tạp $O(|\mathcal{V}|FF' + |\mathcal{E}|F')$.
+        \end{enumerate}
+      \end{block}
+    \end{column}
+
+    \begin{column}{0.46\textwidth}
+      \begin{alertblock}{Hạn chế lý thuyết: Chú ý tĩnh}
+        \footnotesize
+        Tách $\mathbf{a} = [\mathbf{a}_1 \,\|\, \mathbf{a}_2]$ trong công thức tính $e_{ij}$:
+        \[
+          \mathbf{a}^\top[\mathbf{W}\mathbf{h}_i \,\|\, \mathbf{W}\mathbf{h}_j] = \mathbf{a}_1^\top \mathbf{W}\mathbf{h}_i + \mathbf{a}_2^\top \mathbf{W}\mathbf{h}_j
+        \]
+        \begin{itemize}
+          \item Hai phép tuyến tính $\mathbf{W}$ và $\mathbf{a}^\top$ đặt liền nhau nên tách thành tổng hai vế độc lập.
+          \item \texttt{LeakyReLU} và \texttt{Softmax} đều đơn điệu tăng $\to$ $\mathbf{h}_i$ chỉ thay đổi \textit{độ sắc nét}, \con{không thay đổi thứ tự xếp hạng} láng giềng (kể cả với đa đầu).
+          \item Hạn chế khả năng thích ứng theo nút truy vấn trên đồ thị dị lớp $\Rightarrow$ cần \HL{\texttt{GATv2}}.
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 8: GATv2 (2022) -- CHÚ Ý ĐỘNG & KIẾN TRÚC 2 TẦNG TRÊN YELPCHI (1:05 -- Speaker #2)
+% ==============================================================================
+\begin{frame}{Mạng chú ý đồ thị động (GATv2, 2022) và Kiến trúc 2 tầng}
+  \pdfbookmark[2]{2.3 GATv2: Chú ý động \& Kiến trúc 2 tầng trên YelpChi}{slide08}
+  \begin{exampleblock}{Cải tiến chú ý động trong GATv2 (Brody et al., 2022)}
+    \begin{columns}[c,totalwidth=\textwidth]
+      \begin{column}{0.44\textwidth}
+        \centering\footnotesize
+        \[
+          e_{ij}^{\text{GATv2}} = \mathbf{a}^\top \operatorname{LeakyReLU}\!\left(\mathbf{W}[\mathbf{h}_i \,\|\, \mathbf{h}_j]\right)
+        \]
+        \vspace{-6pt}
+        \scriptsize\muted{($\mathbf{W} \in \mathbb{R}^{F' \times 2F}$, $\mathbf{a} \in \mathbb{R}^{F'}$; độ phức tạp $O(|\mathcal{V}|FF' + |\mathcal{E}|F')$)}
+      \end{column}
+      \begin{column}{0.54\textwidth}
+        \footnotesize
+        \begin{itemize}
+          \item Chèn \HL{\texttt{LeakyReLU}} vào \emph{giữa} $\mathbf{W}$ và $\mathbf{a}^\top$ tạo thành \textbf{mạng truyền thẳng 2 tầng (MLP)} trên cặp $(\mathbf{h}_i, \mathbf{h}_j)$.
+          \item Đạt tính \HL{chú ý động nghiêm ngặt}: mỗi nút truy vấn $i$ học được thứ tự ưu tiên láng giềng riêng biệt.
+        \end{itemize}
+      \end{column}
+    \end{columns}
+  \end{exampleblock}
+
+  \vspace{0.35em}
+  \centering
+  \footnotesize\textbf{Kiến trúc 2 tầng triển khai thống nhất cho \texttt{GAT} và \texttt{GATv2} trên \texttt{YelpChi}:}\par
+  \vspace{0.3em}
+  \begin{tikzpicture}[
+    node distance=0.25cm,
+    inp/.style={rectangle, rounded corners=3pt, draw=uitnavy, fill=uitsky, thick, minimum height=1.08cm, text width=2.15cm, align=center, font=\scriptsize},
+    lyr/.style={rectangle, rounded corners=3pt, draw=emphasis, fill=okbg, thick, minimum height=1.08cm, text width=2.65cm, align=center, font=\scriptsize},
+    cls/.style={rectangle, rounded corners=3pt, draw=positive, fill=uitsky, thick, minimum height=1.08cm, text width=2.25cm, align=center, font=\scriptsize},
+    dec/.style={rectangle, rounded corners=3pt, draw=negative, fill=warnbg, thick, minimum height=1.08cm, text width=1.95cm, align=center, font=\scriptsize},
+    arr/.style={-{Stealth[length=4.5pt]}, thick, draw=uitnavy}
+  ]
+    \node[inp] (in) {\textbf{Đầu vào cục bộ}\\Lấy mẫu \texttt{[15, 10]}\\$\mathbf{x}_i \in \mathbb{R}^{32}$};
+    \node[lyr, right=of in] (l1) {\textbf{Tầng 1 (4 đầu chú ý)}\\$4 \times 16 = 64$ chiều\\Chuẩn hóa lô + \texttt{ELU} + Tắt 20\%};
+    \node[lyr, right=of l1] (l2) {\textbf{Tầng 2 (1 đầu chú ý)}\\Lan truyền bậc 2 ($64 \to 64$)\\Chuẩn hóa lô + \texttt{ELU}};
+    \node[cls, right=of l2] (hd) {\textbf{Phân loại tuyến tính}\\Tuyến tính ($64 \to 2$)\\+ \texttt{Softmax} $\to \hat{p}_i$};
+    \node[dec, right=of hd] (out) {\textbf{Phân ngưỡng $\tau^*$}\\$\hat{p}_i \ge \tau^*$\\$\Rightarrow$ Gian lận};
+
+    \draw[arr] (in) -- (l1);
+    \draw[arr] (l1) -- (l2);
+    \draw[arr] (l2) -- (hd);
+    \draw[arr] (hd) -- (out);
+  \end{tikzpicture}
+
+  \vspace{0.25em}
+  \scriptsize\muted{Thiết lập đối xứng: cả hai mô hình dùng cùng cấu trúc và đúng \pos{6.914 tham số} (\texttt{GATv2} chia sẻ trọng số $\mathbf{W}_l = \mathbf{W}_r$) để đánh giá công bằng.}
+\end{frame}
+
+% ==============================================================================
+% PHẦN 3: THIẾT KẾ & QUY TRÌNH THỰC NGHIỆM
+% ==============================================================================
+
+% ==============================================================================
+% SLIDE 9: CÁCH CHIA TẬP DỮ LIỆU & LẤY MẪU (Lướt nhanh 25s -- Speaker #3)
+% ==============================================================================
+\begin{frame}{Cách chia tập dữ liệu và lấy mẫu lô nhỏ}
+  \pdfbookmark[1]{3. Thiết kế \& Quy trình thực nghiệm}{sec3}
+  \pdfbookmark[2]{3.1 Chia tập dữ liệu \& Lấy mẫu lô nhỏ}{slide09}
+  \vspace{4pt}
+  \begin{center}
+    \begin{tikzpicture}[font=\scriptsize\bfseries]
+      \draw[fill=positive!20, draw=positive, thick] (0,0) rectangle (5.2,0.92)
+        node[midway, align=center, text=uitnavy] {Huấn luyện: 40\% (18.381 nút)\\Học trọng số mô hình};
+      \draw[fill=emphasis!20, draw=emphasis, thick] (5.2,0) rectangle (8.3,0.92)
+        node[midway, align=center, text=emphasis] {Kiểm định: 20\% (9.191)\\Chọn siêu tham số \& $\tau^*$};
+      \draw[fill=negative!20, draw=negative, thick] (8.3,0) rectangle (13.2,0.92)
+        node[midway, align=center, text=negative] {Kiểm tra: 40\% (18.382 nút)\\Đánh giá cuối cùng 1 lần};
+    \end{tikzpicture}
+  \end{center}
+  \vspace{0.35em}
+
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{block}{Chia phân tầng không rò rỉ dữ liệu}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{Chia phân tầng} giữ đúng tỷ lệ \pos{14,53\%} gian lận trên cả 3 tập (tổng \pos{45.954} nút).
+          \item Hàm mất mát chỉ tính trên tập \textbf{Huấn luyện}; không sử dụng nhãn tập \textbf{Kiểm tra} khi chọn ngưỡng hay mô hình tốt nhất.
+        \end{itemize}
+      \end{block}
+    \end{column}
+
+    \begin{column}{0.485\textwidth}
+      \begin{block}{Lấy mẫu lân cận theo lô nhỏ (\texttt{NeighborLoader})}
+        \footnotesize
+        \begin{itemize}
+          \item Bậc trung bình là \texttt{167,43} với \texttt{3,85} triệu cạnh $\to$ không thể đưa cả đồ thị vào bộ nhớ GPU cùng lúc.
+          \item Lấy ngẫu nhiên tối đa \pos{15} láng giềng bậc 1 và \pos{10} láng giềng bậc 2, mỗi lô gồm \pos{1.024 nút}.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 9: HÀM MẤT MÁT & BỘ ĐỘ ĐO ĐÁNH GIÁ (1:00 -- Speaker #3)
+% ==============================================================================
+\begin{frame}{Cách chọn hàm mất mát và bộ độ đo đánh giá}
+  \pdfbookmark[2]{3.2 Hàm mất mát \& 4 độ đo đánh giá}{slide10}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.44\textwidth}
+      \begin{block}{Hàm mất mát \& Dịch chuyển ngưỡng $\tau^*$}
+        \footnotesize
+        \begin{itemize}
+          \item Dùng \textbf{Entropy chéo chuẩn} ($w_1 = w_0 = 1$): tránh gán trọng số lệch trực tiếp làm lệch phân phối xác suất dự đoán và tăng cảnh báo giả.
+          \item Giữ xác suất ổn định rồi quét ngưỡng $\tau^*$ tối đa hóa \texttt{Macro-F1} trên \textbf{tập kiểm định}.
+          \item Dùng \HL{PR-AUC tập kiểm định} để lưu trạng thái mô hình tốt nhất.
+        \end{itemize}
+      \end{block}
+    \end{column}
+
+    \begin{column}{0.53\textwidth}
+      \begin{exampleblock}{4 độ đo chuyên dụng (thang $0 \to 1$, càng cao càng tốt)}
+        \scriptsize
+        \begin{itemize}
+          \item \pos{ROC-AUC} \textit{(diện tích đường cong ROC)}: xác suất mô hình xếp điểm bài gian lận cao hơn bài bình thường (đoán ngẫu nhiên $= 0{,}50$).
+          \item \pos{PR-AUC} \textit{(diện tích đường cong Precision--Recall)}: đánh giá riêng hiệu quả phát hiện lớp gian lận (ngẫu nhiên $= 0{,}1453$; càng cao càng ít cảnh báo giả).
+          \item \pos{Macro-F1} \textit{(trung bình cộng F1 hai lớp)}: cân bằng độ chính xác và độ phủ của cả hai lớp tại ngưỡng $\tau^*$.
+          \item \pos{GMean} \textit{(trung bình nhân độ nhạy \& độ đặc hiệu)}: giảm mạnh về $0$ nếu bỏ sót lớp gian lận hoặc phát sinh nhiều cảnh báo giả.
+        \end{itemize}
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+% -- next is slide 10 
