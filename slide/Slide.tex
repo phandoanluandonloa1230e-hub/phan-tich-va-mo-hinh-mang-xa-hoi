@@ -1,0 +1,222 @@
+% !TEX program = pdflatex
+\documentclass[aspectratio=169,10pt]{beamer}
+
+% --- Tiếng Việt chuẩn cho pdfLaTeX (MiKTeX / TeX Live / Overleaf) ---
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage[scaled=0.95]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+
+% --- Gói cốt lõi ---
+\usepackage{amsmath,amssymb,mathtools,booktabs,array,colortbl}
+\usepackage{graphicx}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
+\usepackage{hyperref}
+
+\graphicspath{{figures/}}
+
+\hypersetup{
+  unicode=true,
+  pdftitle={Ứng dụng Mạng nơ-ron đồ thị trong phát hiện bài đánh giá gian lận trên mạng xã hội},
+  pdfauthor={Nguyễn Ngọc Quang, Phan Doãn Luân, Phạm Đức Hải}
+}
+
+% --- Bảng màu chuẩn khớp thiết kế Slide.pdf ---
+\definecolor{royalBlue}{HTML}{1A2E9C}
+\definecolor{deepNavy}{HTML}{16298A}
+\definecolor{secBlue}{HTML}{0873B9}
+\definecolor{emerald}{HTML}{00A663}
+\definecolor{forestGreen}{HTML}{007A3D}
+\definecolor{crimson}{HTML}{B30000}
+\definecolor{accentBlue}{HTML}{006BB6}
+\definecolor{accentOrange}{HTML}{D96B00}
+\definecolor{mutedGray}{HTML}{5E6472}
+\definecolor{blueBg}{HTML}{F4F7FC}
+\definecolor{greenBg}{HTML}{EFFAF3}
+\definecolor{redBg}{HTML}{FDF2F2}
+\definecolor{skyBg}{HTML}{EEF6FC}
+\definecolor{warnBg}{HTML}{FFF6EC}
+\definecolor{rowAlt}{HTML}{F2F5FA}
+
+% --- Cấu hình Beamer phẳng, hiện đại ---
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{itemize subitem}{\raisebox{0.15ex}{\scriptsize$\circ$}}
+\setbeamertemplate{enumerate items}[default]
+\setbeamercolor{structure}{fg=deepNavy}
+\setbeamercolor{normal text}{fg=black!88}
+\setbeamercolor{itemize item}{fg=deepNavy}
+\setbeamercolor{itemize subitem}{fg=deepNavy}
+\setbeamercolor{enumerate item}{fg=deepNavy}
+\setbeamerfont{enumerate item}{series=\bfseries}
+\setbeamersize{text margin left=0.85cm, text margin right=0.85cm}
+
+% --- Thanh tiêu đề trên cùng (Frame Title) ---
+\setbeamertemplate{frametitle}{%
+  \nointerlineskip%
+  \begin{beamercolorbox}[wd=\paperwidth,ht=0.82cm,dp=0.18cm,leftskip=0.50cm]{frametitle}%
+    \usebeamerfont{frametitle}\insertframetitle%
+  \end{beamercolorbox}%
+}
+\setbeamercolor{frametitle}{bg=royalBlue,fg=white}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+
+% --- Căn chỉnh danh sách gọn gàng cho slide ---
+\setlength{\leftmargini}{1.2em}
+\setlength{\leftmarginii}{1.1em}
+\makeatletter
+\def\@listi{\leftmargin\leftmargini \topsep 1pt \parsep 0pt \itemsep 1.5pt}
+\def\@listii{\leftmargin\leftmarginii \topsep 0.5pt \parsep 0pt \itemsep 0.5pt}
+\makeatother
+
+% --- Chân trang 3 phần (Footer) ---
+\setbeamertemplate{footline}{%
+  \leavevmode%
+  \hbox{%
+    \begin{beamercolorbox}[wd=0.38\paperwidth,ht=0.42cm,dp=0.14cm,leftskip=0.55cm]{footlinebar}%
+      \scriptsize IE233.G11.CN1.CNTT -- Đề tài 13 (UIT)%
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=0.40\paperwidth,ht=0.42cm,dp=0.14cm,center]{footlinebar}%
+      \scriptsize Phát hiện bài đánh giá gian lận bằng GAT \& GATv2%
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=0.22\paperwidth,ht=0.42cm,dp=0.14cm,right,rightskip=0.45cm]{footlinebar}%
+      \scriptsize TP. HCM, 2026 \quad \insertframenumber{} / \inserttotalframenumber%
+    \end{beamercolorbox}%
+  }%
+}
+\setbeamercolor{footlinebar}{bg=royalBlue,fg=white!95}
+
+% --- Macro nhấn mạnh ngữ nghĩa ---
+\newcommand{\pos}[1]{\textcolor{accentBlue}{\textbf{#1}}}
+\newcommand{\con}[1]{\textcolor{crimson}{\textbf{#1}}}
+\newcommand{\HL}[1]{\textcolor{forestGreen}{\textbf{#1}}}
+\newcommand{\muted}[1]{\textcolor{mutedGray}{#1}}
+
+% --- Hộp nội dung bo tròn (tcolorbox) ---
+\tcbset{
+  slidecard/.style={
+    enhanced,
+    arc=3.5pt,
+    boxrule=0.75pt,
+    left=5.5pt, right=5.5pt, top=3.5pt, bottom=3.5pt,
+    toptitle=2.5pt, bottomtitle=2.5pt,
+    fonttitle=\bfseries\footnotesize,
+    coltitle=white,
+    before skip=2pt, after skip=2pt
+  }
+}
+
+\newtcolorbox{bluecard}[2][]{slidecard, colframe=deepNavy, colback=blueBg, colbacktitle=deepNavy, title={#2}, #1}
+\newtcolorbox{greencard}[2][]{slidecard, colframe=forestGreen, colback=greenBg, colbacktitle=forestGreen, title={#2}, #1}
+\newtcolorbox{redcard}[2][]{slidecard, colframe=crimson, colback=redBg, colbacktitle=crimson, title={#2}, #1}
+
+% --- Macro trang ngăn mục 01--05 ---
+\newcommand{\sectiondivider}[3]{%
+  \begin{frame}[plain]
+    \begin{tikzpicture}[remember picture, overlay]
+      \fill[secBlue]
+        (current page.north west) rectangle ([yshift=-3.65cm]current page.north east);
+      \fill[emerald]
+        ([yshift=-3.65cm]current page.north west) rectangle ([yshift=-3.78cm]current page.north east);
+      \node[draw=white!85, line width=1.1pt, rounded corners=7pt, fill=white, fill opacity=0.14, text opacity=1,
+            minimum width=1.65cm, minimum height=1.55cm, text=white,
+            font=\fontsize{26}{28}\selectfont\bfseries]
+        (badge) at ([xshift=1.85cm, yshift=-1.82cm]current page.north west) {#1};
+      \node[anchor=west, text=white, font=\fontsize{22}{27}\selectfont\bfseries,
+            text width=11.5cm, align=left]
+        at ([xshift=0.55cm]badge.east) {#2};
+      \node[anchor=north west, text=forestGreen, font=\small\bfseries]
+        at ([xshift=1.0cm, yshift=-4.35cm]current page.north west) {NỘI DUNG CHÍNH};
+      \draw[forestGreen!45, line width=0.8pt]
+        ([xshift=1.0cm, yshift=-4.85cm]current page.north west) --
+        ([xshift=-1.0cm, yshift=-4.85cm]current page.north east);
+      \node[anchor=north west, text width=13.8cm, align=left, font=\small]
+        at ([xshift=0.95cm, yshift=-5.15cm]current page.north west) {#3};
+    \end{tikzpicture}
+  \end{frame}
+}
+
+\begin{document}
+
+% ==============================================================================
+% SLIDE 1: TRANG BÌA
+% ==============================================================================
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[royalBlue]
+      (current page.north west) rectangle ([yshift=-5.05cm]current page.north east);
+    \fill[emerald]
+      ([yshift=-5.05cm]current page.north west) rectangle ([yshift=-5.22cm]current page.north east);
+
+    % Đồ họa đồ thị trang trí góc phải
+    \begin{scope}[shift={([xshift=-2.1cm, yshift=-2.55cm]current page.north east)}, opacity=0.18, white]
+      \node[circle, draw, thick, minimum size=6mm]   (g1) at (-1.3,  0.85) {};
+      \node[circle, draw, thick, minimum size=8mm]   (g2) at ( 0.1,  0.10) {};
+      \node[circle, draw, thick, minimum size=5.5mm] (g3) at (-1.5, -0.75) {};
+      \node[circle, draw, thick, minimum size=6mm]   (g4) at ( 1.5,  0.95) {};
+      \node[circle, draw, thick, minimum size=5.5mm] (g5) at ( 1.45, -0.95) {};
+      \draw[thick] (g1)--(g2) (g3)--(g2) (g2)--(g4) (g2)--(g5) (g1)--(g4) (g3)--(g5);
+    \end{scope}
+
+    \node[anchor=north west, text=white!90, font=\footnotesize\bfseries]
+      at ([xshift=1.0cm, yshift=-0.72cm]current page.north west)
+      {MÔN HỌC: PHÂN TÍCH VÀ MÔ HÌNH MẠNG XÃ HỘI (IE233.G11.CN1.CNTT)};
+
+    \node[anchor=north west, text=white, font=\fontsize{14}{20}\selectfont\bfseries,
+          text width=14.1cm, align=left]
+      at ([xshift=1.0cm, yshift=-1.85cm]current page.north west)
+      {ỨNG DỤNG MẠNG NƠ-RON ĐỒ THỊ TRONG PHÁT HIỆN\\BÀI ĐÁNH GIÁ GIAN LẬN TRÊN MẠNG XÃ HỘI};
+
+    \node[anchor=north west, text=white!92, font=\normalsize\itshape]
+      at ([xshift=1.0cm, yshift=-3.65cm]current page.north west)
+      {Phân tích thực nghiệm mô hình GAT và GATv2 trên bộ dữ liệu YelpChi};
+
+    % Cột trái: Nhóm sinh viên thực hiện
+    \node[anchor=north west, text=accentBlue, font=\small\bfseries]
+      at ([xshift=1.0cm, yshift=-5.60cm]current page.north west)
+      {NHÓM SINH VIÊN THỰC HIỆN};
+    \draw[accentBlue!40, line width=0.8pt]
+      ([xshift=1.0cm, yshift=-6.10cm]current page.north west) --
+      ([xshift=7.5cm, yshift=-6.10cm]current page.north west);
+
+    \node[anchor=north west, font=\normalsize, text width=6.7cm]
+      at ([xshift=0.92cm, yshift=-6.28cm]current page.north west) {%
+        \renewcommand{\arraystretch}{1.35}%
+        \begin{tabular}{@{}l@{\hspace{0.75cm}}l@{}}
+          \textbf{Nguyễn Ngọc Quang} & \muted{MSSV: 24730135} \\
+          \textbf{Phan Doãn Luân}    & \muted{MSSV: 24730111} \\
+          \textbf{Phạm Đức Hải}      & \muted{MSSV: 24730095}
+        \end{tabular}%
+      };
+
+    % Cột phải: Giảng viên hướng dẫn
+    \node[anchor=north west, text=forestGreen, font=\small\bfseries]
+      at ([xshift=8.4cm, yshift=-5.60cm]current page.north west)
+      {GIẢNG VIÊN HƯỚNG DẪN};
+    \draw[forestGreen!40, line width=0.8pt]
+      ([xshift=8.4cm, yshift=-6.10cm]current page.north west) --
+      ([xshift=-1.0cm, yshift=-6.10cm]current page.north east);
+
+    \node[anchor=north west, font=\normalsize, text width=7.2cm, align=left]
+      at ([xshift=8.4cm, yshift=-6.32cm]current page.north west) {%
+        \textbf{ThS. Hà Lê Hoài Trung}\\[6pt]
+        {\footnotesize Trường Đại học Công nghệ Thông tin -- ĐHQG-HCM}\\[5pt]
+        {\footnotesize\muted{Thành phố Hồ Chí Minh, 2026}}%
+      };
+  \end{tikzpicture}
+\end{frame}
+
+% ==============================================================================
+% NẠP 5 PHẦN NỘI DUNG
+% ==============================================================================
+\input{sections/sec01_dat_van_de}
+\input{sections/sec02_co_so_mo_hinh}
+\input{sections/sec03_thiet_ke_tn}
+\input{sections/sec04_ket_qua_th}
+\input{sections/sec05_ket_luan_tltk}
+
+\end{document}

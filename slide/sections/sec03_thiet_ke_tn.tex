@@ -1,0 +1,122 @@
+% ==============================================================================
+% PHẦN 3: THIẾT KẾ & QUY TRÌNH THỰC NGHIỆM (SLIDE 11--14)
+% ==============================================================================
+
+% SLIDE 11: TRANG NGĂN 03
+\sectiondivider{03}{Thiết kế \& Quy trình thực nghiệm}{%
+  \pos{3.1.} Cách chia tập dữ liệu phân tầng (40/20/40) và lấy mẫu lô nhỏ.\\[6pt]
+  \pos{3.2.} Cách chọn hàm mất mát Entropy chéo và bộ 4 độ đo đánh giá.\\[6pt]
+  \pos{3.3.} Quy trình huấn luyện, siêu tham số và thiết lập tái lập (SEED = 42).%
+}
+
+% SLIDE 12: 3.1 CÁCH CHIA TẬP DỮ LIỆU VÀ LẤY MẪU LÔ NHỎ
+\begin{frame}{3.1. Cách chia tập dữ liệu và lấy mẫu lô nhỏ}
+  \vspace{2pt}
+  \begin{center}
+    \begin{tikzpicture}[font=\scriptsize\bfseries]
+      \draw[fill=skyBg, draw=accentBlue, rounded corners=3.5pt, thick] (0,0) rectangle (4.85,1.15)
+        node[midway, align=center, text=deepNavy] {Huấn luyện: 40\% (18.381 nút)\\[3pt]Học trọng số mô hình};
+      \draw[fill=greenBg, draw=forestGreen, rounded corners=3.5pt, thick] (4.98,0) rectangle (8.12,1.15)
+        node[midway, align=center, text=forestGreen] {Kiểm định: 20\% (9.191)\\[3pt]Chọn siêu tham số \& $\tau^*$};
+      \draw[fill=warnBg, draw=accentOrange, rounded corners=3.5pt, thick] (8.25,0) rectangle (13.3,1.15)
+        node[midway, align=center, text=crimson!85!black] {Kiểm tra: 40\% (18.382 nút)\\[3pt]Đánh giá cuối cùng 1 lần};
+    \end{tikzpicture}
+  \end{center}
+  \vspace{0.45em}
+
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{bluecard}{Chia phân tầng không rò rỉ dữ liệu}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{Chia phân tầng} giữ đúng tỷ lệ \pos{14,53\%} gian lận trên cả 3 tập (tổng \pos{45.954} nút).
+          \item Hàm mất mát chỉ tính trên tập \textbf{Huấn luyện}; không sử dụng nhãn tập \textbf{Kiểm tra} khi chọn ngưỡng hay mô hình tốt nhất.
+        \end{itemize}
+      \end{bluecard}
+    \end{column}
+
+    \begin{column}{0.485\textwidth}
+      \begin{greencard}{Lấy mẫu lân cận theo lô nhỏ (NeighborLoader)}
+        \footnotesize
+        \begin{itemize}
+          \item Bậc trung bình là \texttt{167,43} với \texttt{3,85} triệu cạnh $\to$ không thể đưa cả đồ thị vào bộ nhớ GPU cùng lúc.
+          \item Lấy ngẫu nhiên tối đa \pos{15} láng giềng bậc 1 và \pos{10} láng giềng bậc 2, mỗi lô gồm \pos{1.024 nút}.
+        \end{itemize}
+      \end{greencard}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% SLIDE 13: 3.2 CÁCH CHỌN HÀM MẤT MÁT VÀ BỘ ĐỘ ĐO ĐÁNH GIÁ
+\begin{frame}{3.2. Cách chọn hàm mất mát và bộ độ đo đánh giá}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.47\textwidth}
+      \begin{bluecard}{Hàm mất mát \& Dịch chuyển ngưỡng $\tau^*$}
+        \footnotesize
+        \begin{itemize}
+          \item Dùng \textbf{Entropy chéo chuẩn} ($w_1 = w_0 = 1$): tránh gán trọng số lệch trực tiếp làm lệch phân phối xác suất dự đoán và tăng cảnh báo giả.
+          \item Giữ xác suất ổn định rồi quét ngưỡng $\tau^*$ tối đa hóa \texttt{Macro-F1} trên \textbf{tập kiểm định}.
+          \item Dùng \HL{PR-AUC tập kiểm định} để lưu trạng thái mô hình tốt nhất.
+        \end{itemize}
+      \end{bluecard}
+    \end{column}
+
+    \begin{column}{0.50\textwidth}
+      \begin{greencard}{4 độ đo chuyên dụng (thang $0 \to 1$, càng cao càng tốt)}
+        \scriptsize
+        \begin{itemize}
+          \item \pos{ROC-AUC} \textit{(diện tích đường cong ROC)}: xác suất mô hình xếp điểm bài gian lận cao hơn bài bình thường (đoán ngẫu nhiên $= 0{,}50$).
+          \item \pos{PR-AUC} \textit{(diện tích đường cong Precision--Recall)}: đánh giá riêng hiệu quả phát hiện lớp gian lận (ngẫu nhiên $= 0{,}1453$; càng cao càng ít cảnh báo giả).
+          \item \pos{Macro-F1} \textit{(trung bình cộng F1 hai lớp)}: cân bằng độ chính xác và độ phủ của cả hai lớp tại ngưỡng $\tau^*$.
+          \item \pos{GMean} \textit{(trung bình nhân độ nhạy \& độ đặc hiệu)}: giảm mạnh về $0$ nếu bỏ sót lớp gian lận hoặc phát sinh nhiều cảnh báo giả.
+        \end{itemize}
+      \end{greencard}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% SLIDE 14: 3.3 QUY TRÌNH HUẤN LUYỆN VÀ THIẾT LẬP TÁI LẬP
+\begin{frame}{3.3. Quy trình huấn luyện và thiết lập tái lập}
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.25cm,
+    box/.style={rectangle, draw=deepNavy, fill=blueBg, rounded corners=3.5pt, thick, minimum height=1.18cm, text width=1.96cm, align=center, font=\scriptsize\bfseries},
+    arr/.style={-{Stealth[length=4.5pt]}, thick, draw=deepNavy}
+  ]
+    \node[box] (b1) {\texttt{YelpChi.mat}\\45.954 nút\\32 đặc trưng};
+    \node[box, right=of b1] (b2) {Chia phân tầng\\40 / 20 / 40\\(Hạt giống 42)};
+    \node[box, right=of b2, draw=accentBlue, fill=skyBg] (b3) {Lấy mẫu lô nhỏ\\Lô \texttt{1.024} nút\\Mẫu \texttt{[15, 10]}};
+    \node[box, right=of b3, fill=greenBg, draw=forestGreen] (b4) {Huấn luyện\\Entropy chéo\\Adam (80 chu kỳ)};
+    \node[box, right=of b4] (b5) {Lưu mô hình\\tốt nhất theo\\PR-AUC kiểm định};
+    \node[box, right=of b5, fill=warnBg, draw=accentOrange] (b6) {Chọn $\tau^*$ kiểm định\\Đánh giá 1 lần\\tập kiểm tra};
+
+    \draw[arr] (b1) -- (b2);
+    \draw[arr] (b2) -- (b3);
+    \draw[arr] (b3) -- (b4);
+    \draw[arr] (b4) -- (b5);
+    \draw[arr] (b5) -- (b6);
+  \end{tikzpicture}
+
+  \vspace{0.55em}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{bluecard}{Cấu hình huấn luyện (Siêu tham số)}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{Bộ tối ưu \pos{Adam}:} tốc độ học \texttt{0,005}; hệ số điều chuẩn $L_2$ (\textit{weight decay}) $10^{-4}$ hạn chế quá khớp.
+          \item Huấn luyện đủ \pos{80 chu kỳ} (\textit{epoch}), mỗi lô \texttt{1.024} nút, tỷ lệ tắt ngẫu nhiên (\textit{Dropout}) \pos{20\%} đơn vị ẩn.
+        \end{itemize}
+      \end{bluecard}
+    \end{column}
+
+    \begin{column}{0.485\textwidth}
+      \begin{greencard}{Môi trường \& Khả năng tái lập}
+        \footnotesize
+        \begin{itemize}
+          \item Cố định hạt giống ngẫu nhiên (\texttt{SEED = 42}) trên GPU \texttt{Tesla T4} nhằm bảo đảm khả năng tái lập kết quả.
+          \item Thời gian 80 chu kỳ: \texttt{GAT 252,8s} vs. \texttt{GATv2 271,3s}.
+        \end{itemize}
+      \end{greencard}
+    \end{column}
+  \end{columns}
+\end{frame}

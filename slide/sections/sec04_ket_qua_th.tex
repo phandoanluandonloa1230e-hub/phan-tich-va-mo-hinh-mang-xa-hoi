@@ -1,0 +1,166 @@
+% ==============================================================================
+% PHẦN 4: KẾT QUẢ THỰC NGHIỆM & PHÂN TÍCH TÌNH HUỐNG (SLIDE 15--20)
+% ==============================================================================
+
+% SLIDE 15: TRANG NGĂN 04
+\sectiondivider{04}{Kết quả thực nghiệm \&\\Phân tích tình huống}{%
+  \pos{4.1.} Kết quả đánh giá định lượng trên tập kiểm tra (18.382 nút).\\[6pt]
+  \pos{4.2.} Đường cong ROC/PR và ảnh hưởng của ngưỡng quyết định $\tau^*$.\\[6pt]
+  \pos{4.3.} Tình huống 1: Nút gian lận \#41477 (Cả hai phát hiện đúng).\\[6pt]
+  \pos{4.4.} Tình huống 2: Nút bình thường \#20513 (GAT cảnh báo giả $\to$ GATv2 đúng).\\[6pt]
+  \pos{4.5.} Hai giới hạn của đồ thị đồng nhất (Tình huống 3 \& 4).%
+}
+
+% SLIDE 16: 4.1 KẾT QUẢ ĐÁNH GIÁ TRÊN TẬP KIỂM TRA
+\begin{frame}{4.1. Kết quả đánh giá trên tập kiểm tra (18.382 nút)}
+  \vspace{2pt}
+  \begin{center}
+    \renewcommand{\arraystretch}{1.18}
+    \setlength{\tabcolsep}{4pt}
+    \footnotesize
+    \begin{tabular}{@{}l c c c c c c@{}}
+      \toprule
+      \rowcolor{rowAlt}
+      \textbf{Mô hình} & \textbf{Ngưỡng} & \textbf{ROC-AUC} & \textbf{PR-AUC} & \textbf{Macro-F1} & \textbf{GMean} & \textbf{Phát hiện đúng / Cảnh báo giả} \\
+      \midrule
+      \texttt{GAT}   & $\tau = 0{,}50$ & 0,7246 & 0,3612 & 0,5582 & 0,3392 & 312 / 238 \\
+      \texttt{GATv2} & $\tau = 0{,}50$ & 0,7671 & 0,4200 & 0,6254 & 0,4761 & 626 / 514 \\
+      \midrule
+      \texttt{GAT}   & $\tau^* = 0{,}25$ & 0,7246 & 0,3612 & 0,6407 & 0,6309 & 1.242 / 2.264 \\
+      \rowcolor{skyBg}
+      \textbf{\texttt{GATv2}} & $\mathbf{\tau^* = 0{,}35}$ & \pos{0,7671} & \pos{0,4200} & \pos{0,6679} & \pos{0,6351} & \textbf{1.204 / 1.653} \\
+      \midrule
+      \rowcolor{greenBg}
+      \textit{Chênh lệch} & -- & \HL{+0,0425} & \HL{+0,0588 (+16,3\%)} & \HL{+0,0272} & \HL{+0,0042} & \HL{$-611$ cảnh báo giả ($-27{,}0\%$)} \\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+  \vspace{-3pt}
+  {\fontsize{6.8}{8}\selectfont\muted{\textit{Cách đọc nhanh (thang $0 \to 1$, càng cao càng tốt):} \texttt{ROC-AUC}: xếp hạng hai lớp (ngẫu nhiên $0{,}50$); \texttt{PR-AUC}: hiệu quả phát hiện lớp gian lận (ngẫu nhiên $0{,}1453$); \texttt{Macro-F1} \& \texttt{GMean}: cân bằng giữa phát hiện đúng và hạn chế cảnh báo giả.}}\par
+
+  \vspace{0.25em}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{greencard}{So sánh GATv2 và GAT}
+        \footnotesize
+        \begin{itemize}
+          \item \texttt{GATv2} cao hơn \texttt{GAT} ở \HL{cả 4 độ đo} trên cùng \pos{6.914} tham số.
+          \item \texttt{PR-AUC} đạt \pos{0,4200} -- tăng \HL{16,3\%} và gấp \pos{2,89 lần} đoán ngẫu nhiên (\texttt{0,1453}).
+        \end{itemize}
+      \end{greencard}
+    \end{column}
+
+    \begin{column}{0.49\textwidth}
+      \begin{bluecard}{Tác động của dịch chuyển ngưỡng $\tau^*$}
+        \footnotesize
+        \begin{itemize}
+          \item Chuyển $0{,}50 \to \tau^*$ tăng số trường hợp phát hiện đúng lên \pos{1,92--3,98 lần}.
+          \item Tại $\tau^*$, \texttt{GATv2} giảm \HL{611 cảnh báo giả} (\texttt{$-27{,}0\%$}) so với \texttt{GAT}.
+        \end{itemize}
+      \end{bluecard}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% SLIDE 17: 4.2 ĐƯỜNG CONG ROC/PR VÀ ẢNH HƯỞNG NGƯỠNG QUYẾT ĐỊNH
+\begin{frame}{4.2. Đường cong ROC/PR và ảnh hưởng của ngưỡng quyết định}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{exp_02_roc_pr_curves.png}
+      \par\scriptsize\muted{\textbf{Trái (ROC \& PR):} \texttt{GATv2} nằm cao hơn \texttt{GAT} ổn định trên phần lớn miền độ phủ (Recall).}
+    \end{column}
+
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{exp_03_threshold_sensitivity.png}
+      \par\scriptsize\muted{\textbf{Phải (Độ nhạy ngưỡng $\tau$):} Ngưỡng $0{,}50$ bỏ sót 76--88\% gian lận; $\tau^* = 0{,}25 / 0{,}35$ đạt cân bằng tốt.}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.45em}
+  \begin{bluecard}{Ý nghĩa đối với bài toán mất cân bằng lớp}
+    \footnotesize Với tỷ lệ gian lận 14,53\%, xác suất đầu ra thường nhỏ hơn $0{,}50$. Chọn $\tau^*$ riêng trên tập kiểm định giúp tăng mạnh độ phủ mà không rò rỉ dữ liệu kiểm tra.
+  \end{bluecard}
+\end{frame}
+
+% SLIDE 18: 4.3 TÌNH HUỐNG 1 -- NÚT GIAN LẬN #41477
+\begin{frame}{4.3. Tình huống 1: Nút gian lận \#41477 (Cả hai phát hiện đúng)}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.41\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{exp_06_1a_local_case1_tp.png}
+      \par\scriptsize\muted{(a) Vùng lân cận bậc 1: 3 gian lận / 12 bình thường (80\% dị lớp), đủ 3 loại cạnh (U/T/S = 1/6/8).}
+    \end{column}
+
+    \begin{column}{0.57\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{exp_06_1b_2layer_case1_tp.png}
+      \par\scriptsize\muted{(b) Đồ thị tính toán 2 tầng của \texttt{GATv2}: gán trọng số cao nhất cho cạnh đỏ \texttt{R-U-R}.}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.3em}
+  \begin{greencard}{Cơ chế nhận diện ($\hat{p}_{\text{GATv2}} = 0{,}6314$ so với $\hat{p}_{\text{GAT}} = 0{,}4357$)}
+    \footnotesize Dù 80\% láng giềng là bài bình thường, \texttt{GATv2} gán trọng số cao nhất ($\alpha^{(2)} = 0{,}182$) vào cạnh \texttt{R-U-R} nối tới nút gian lận \texttt{\#41478} và giữ vòng tự thân $\alpha_{ii} = 0{,}142$.
+  \end{greencard}
+\end{frame}
+
+% SLIDE 19: 4.4 TÌNH HUỐNG 2 -- NÚT BÌNH THƯỜNG #20513
+\begin{frame}{4.4. Tình huống 2: Nút bình thường \#20513 (GAT cảnh báo giả $\to$ GATv2 đúng)}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.60\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.73\textheight,keepaspectratio]{exp_06_2b_2layer_case2_compare.png}
+    \end{column}
+
+    \begin{column}{0.38\textwidth}
+      \begin{redcard}{GAT -- Cảnh báo giả ($\hat{p} = 0{,}7780$)}
+        \scriptsize
+        \begin{itemize}
+          \item Gán trọng số lớn ($\alpha^{(2)} = 0{,}140$) vào nút gian lận \texttt{\#44238} (cạnh \texttt{R-T-R}).
+          \item Giữ vòng tự thân thấp ($\alpha_{ii} = 0{,}020$) $\Rightarrow$ bị ảnh hưởng lệch sang lớp gian lận.
+        \end{itemize}
+      \end{redcard}
+      \vspace{0.2em}
+      \begin{greencard}{GATv2 -- Phân loại đúng ($\hat{p} = 0{,}1454$)}
+        \scriptsize
+        \begin{itemize}
+          \item Loại nút gian lận \texttt{\#44238} khỏi nhóm 4 láng giềng trọng số cao nhất.
+          \item Tăng vòng tự thân lên \HL{2,3 lần} ($\alpha_{ii} = 0{,}046$) $\Rightarrow$ giảm tác động từ láng giềng nhiễu.
+        \end{itemize}
+      \end{greencard}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% SLIDE 20: 4.5 HAI GIỚI HẠN CỦA ĐỒ THỊ ĐỒNG NHẤT (TÌNH HUỐNG 3 & 4)
+\begin{frame}{4.5. Hai giới hạn của đồ thị đồng nhất (Tình huống 3 \& 4)}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.485\textwidth}
+      \centering
+      \includegraphics[width=0.98\textwidth]{exp_06_3b_2layer_case3_fn.png}
+      \vspace{0.2em}
+      \begin{redcard}{Tình huống 3 -- \#41791 (Cả hai bỏ sót, nhãn gian lận)}
+        \footnotesize
+        \begin{itemize}
+          \item \con{0 gian lận / 15 bình thường}: 100\% láng giềng bậc 1 bình thường.
+          \item Cả hai đều bỏ sót ($\hat{p}=0{,}1183$ / $0{,}0485$) do thiếu tín hiệu đồng lớp.
+        \end{itemize}
+      \end{redcard}
+    \end{column}
+
+    \begin{column}{0.485\textwidth}
+      \centering
+      \includegraphics[width=0.98\textwidth]{exp_06_4b_2layer_case4_both_fp.png}
+      \vspace{0.2em}
+      \begin{redcard}{Tình huống 4 -- \#29386 (Cả hai cảnh báo giả, nhãn bình thường)}
+        \footnotesize
+        \begin{itemize}
+          \item \con{11 gian lận / 4 bình thường}: 73,3\% láng giềng là gian lận.
+          \item Cả hai cảnh báo giả ($\hat{p}=0{,}8943$ / $0{,}8254$) do cụm gian lận chi phối.
+        \end{itemize}
+      \end{redcard}
+    \end{column}
+  \end{columns}
+\end{frame}

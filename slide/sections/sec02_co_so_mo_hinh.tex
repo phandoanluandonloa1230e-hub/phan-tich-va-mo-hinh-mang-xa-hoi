@@ -1,0 +1,140 @@
+% ==============================================================================
+% PHẦN 2: CƠ SỞ MÔ HÌNH: GNN, GAT & GATv2 (SLIDE 7--10)
+% ==============================================================================
+
+% SLIDE 7: TRANG NGĂN 02
+\sectiondivider{02}{Cơ sở mô hình: GNN, GAT \& GATv2}{%
+  \pos{2.1.} Mạng nơ-ron đồ thị (GNN): Truyền thông điệp và hạn chế gom đều.\\[6pt]
+  \pos{2.2.} Mạng chú ý đồ thị (GAT, 2018) và hạn chế ``chú ý tĩnh''.\\[6pt]
+  \pos{2.3.} Mạng chú ý đồ thị động (GATv2, 2022) và Kiến trúc 2 tầng trên YelpChi.%
+}
+
+% SLIDE 8: 2.1 MẠNG NƠ-RON ĐỒ THỊ (GNN)
+\begin{frame}{2.1. Mạng nơ-ron đồ thị (GNN): Truyền thông điệp và hạn chế gom đều}
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.45cm,
+    inp/.style={rectangle, draw=deepNavy, fill=blueBg, rounded corners=3.5pt, thick, minimum height=1.0cm, text width=2.55cm, align=center, font=\scriptsize},
+    mpstep/.style={rectangle, draw=forestGreen, fill=greenBg, rounded corners=3.5pt, thick, minimum height=1.0cm, text width=2.95cm, align=center, font=\scriptsize},
+    outb/.style={rectangle, draw=accentBlue, fill=skyBg, rounded corners=3.5pt, very thick, minimum height=1.0cm, text width=2.45cm, align=center, font=\scriptsize\bfseries},
+    arr/.style={-{Stealth[length=5pt]}, thick, draw=deepNavy}
+  ]
+    \node[inp] (in) {\textbf{Đầu vào tầng $l$}\\$\mathbf{h}_i^{(l-1)}$ và láng giềng\\$\{\mathbf{h}_j^{(l-1)}\}_{j \in \mathcal{N}(i)}$};
+    \node[mpstep, right=of in] (s1) {\textbf{1. Khởi tạo thông điệp}\\Chiếu tuyến tính\\$\mathbf{m}_{j \to i}^{(l)} = \mathbf{W}\mathbf{h}_j^{(l-1)}$};
+    \node[mpstep, right=of s1] (s2) {\textbf{2. Tổng hợp lân cận}\\Toán tử bất biến thứ tự\\(\texttt{Tổng} / \texttt{Trung bình})};
+    \node[outb, right=of s2] (s3) {\textbf{3. Cập nhật biểu diễn}\\Kết hợp $\mathbf{h}_i^{(l-1)}$\\$\to \mathbf{h}_i^{(l)}$};
+
+    \draw[arr] (in) -- (s1);
+    \draw[arr] (s1) -- (s2);
+    \draw[arr] (s2) -- (s3);
+  \end{tikzpicture}
+
+  \vspace{0.55em}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{bluecard}{Đặc trưng chung của GNN: Độ sâu 2--3 tầng}
+        \footnotesize
+        \begin{itemize}
+          \item Mạng $L$ tầng mở rộng vùng tiếp nhận ra $L$ bước nhảy quanh mỗi nút.
+          \item \textbf{Mọi kiến trúc GNN} (gồm cả \texttt{GAT}, \texttt{GATv2}) thường giới hạn ở \pos{2--3 tầng} nhằm tránh hiện tượng \con{quá làm mịn} (\textit{over-smoothing}).
+          \item Trên \texttt{YelpChi} dày cục bộ (bậc TB \texttt{167,43}, phân cụm \texttt{0,78}), mô hình sử dụng \HL{2 tầng}.
+        \end{itemize}
+      \end{bluecard}
+    \end{column}
+
+    \begin{column}{0.485\textwidth}
+      \begin{redcard}{Hạn chế của GNN thường $\to$ Cơ sở chuyển sang GAT}
+        \footnotesize
+        \begin{itemize}
+          \item Các toán tử tổng hợp cơ bản (\texttt{Trung bình}, \texttt{Tổng}) gán trọng số \con{đồng đều} cho mọi láng giềng, không xét đặc trưng cặp nút.
+          \item Với \con{81,62\%} cạnh quanh nút gian lận nối sang nút bình thường (Slide 6), phép gom đều làm loãng tín hiệu của lớp thiểu số.
+          \item Cần cơ chế \HL{tự chú ý (\texttt{GAT})} để học trọng số chọn lọc theo từng cạnh.
+        \end{itemize}
+      \end{redcard}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% SLIDE 9: 2.2 MẠNG CHÚ Ý ĐỒ THỊ (GAT, 2018)
+\begin{frame}{2.2. Mạng chú ý đồ thị (GAT, 2018) và hạn chế ``chú ý tĩnh''}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{bluecard}{Cơ chế tự chú ý và chú ý đa đầu (Veli\v{c}kovi\'{c} et al., 2018)}
+        \scriptsize
+        \begin{enumerate}
+          \item \textbf{Tính điểm tương hợp thô} (có mặt nạ cấu trúc \& vòng tự thân):
+            \[
+              e_{ij} = \operatorname{LeakyReLU}\!\left(\mathbf{a}^\top[\mathbf{W}\mathbf{h}_i \,\|\, \mathbf{W}\mathbf{h}_j]\right)
+            \]
+          \item \textbf{Chuẩn hóa \texttt{Softmax}} trên lân cận $\mathcal{N}(i) \cup \{i\}$:
+            \[
+              \alpha_{ij} = \frac{\exp(e_{ij})}{\sum_{k \in \mathcal{N}(i) \cup \{i\}} \exp(e_{ik})}
+            \]
+          \item \textbf{Tổng hợp có trọng số \& hàm \texttt{ELU}:} $\mathbf{h}'_i = \sigma\!\left(\sum_j \alpha_{ij}\mathbf{W}\mathbf{h}_j\right)$; dùng song song \pos{$K$ đầu chú ý} (ghép nối ở tầng ẩn, trung bình hoặc 1 đầu ở tầng cuối); độ phức tạp $O(|\mathcal{V}|FF' + |\mathcal{E}|F')$.
+        \end{enumerate}
+      \end{bluecard}
+    \end{column}
+
+    \begin{column}{0.485\textwidth}
+      \begin{redcard}{Hạn chế lý thuyết: Chú ý tĩnh}
+        \footnotesize
+        Tách $\mathbf{a} = [\mathbf{a}_1 \,\|\, \mathbf{a}_2]$ trong công thức tính $e_{ij}$:
+        \[
+          \mathbf{a}^\top[\mathbf{W}\mathbf{h}_i \,\|\, \mathbf{W}\mathbf{h}_j] = \mathbf{a}_1^\top \mathbf{W}\mathbf{h}_i + \mathbf{a}_2^\top \mathbf{W}\mathbf{h}_j
+        \]
+        \begin{itemize}
+          \item Hai phép tuyến tính $\mathbf{W}$ và $\mathbf{a}^\top$ đặt liền nhau nên tách thành tổng hai vế độc lập.
+          \item \texttt{LeakyReLU} và \texttt{Softmax} đều đơn điệu tăng $\to$ $\mathbf{h}_i$ chỉ thay đổi \textit{độ sắc nét}, \con{không thay đổi thứ tự xếp hạng} láng giềng (kể cả với đa đầu).
+          \item Hạn chế khả năng thích ứng theo nút truy vấn trên đồ thị dị lớp $\Rightarrow$ cần \HL{\texttt{GATv2}}.
+        \end{itemize}
+      \end{redcard}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% SLIDE 10: 2.3 MẠNG CHÚ Ý ĐỒ THỊ ĐỘNG (GATv2, 2022) & KIẾN TRÚC 2 TẦNG
+\begin{frame}{2.3. Mạng chú ý đồ thị động (GATv2, 2022) và Kiến trúc 2 tầng}
+  \begin{greencard}{Cải tiến chú ý động trong GATv2 (Brody et al., 2022)}
+    \begin{columns}[c,totalwidth=\textwidth]
+      \begin{column}{0.44\textwidth}
+        \centering
+        {\footnotesize $\displaystyle e_{ij}^{\text{GATv2}} = \mathbf{a}^\top \operatorname{LeakyReLU}\!\left(\mathbf{W}[\mathbf{h}_i \,\|\, \mathbf{h}_j]\right)$}\\[5pt]
+        {\scriptsize\muted{($\mathbf{W} \in \mathbb{R}^{F' \times 2F}$, $\mathbf{a} \in \mathbb{R}^{F'}$; độ phức tạp $O(|\mathcal{V}|FF' + |\mathcal{E}|F')$)}}
+      \end{column}
+      \begin{column}{0.53\textwidth}
+        \footnotesize
+        \begin{itemize}
+          \item Chèn \HL{\texttt{LeakyReLU}} vào \emph{giữa} $\mathbf{W}$ và $\mathbf{a}^\top$ tạo thành \textbf{mạng truyền thẳng 2 tầng (MLP)} trên cặp $(\mathbf{h}_i, \mathbf{h}_j)$.
+          \item Đạt tính \HL{chú ý động nghiêm ngặt}: mỗi nút truy vấn $i$ học được thứ tự ưu tiên láng giềng riêng biệt.
+        \end{itemize}
+      \end{column}
+    \end{columns}
+  \end{greencard}
+
+  \vspace{0.35em}
+  \centering
+  \footnotesize\textcolor{deepNavy}{\textbf{Kiến trúc 2 tầng triển khai thống nhất cho \texttt{GAT} và \texttt{GATv2} trên \texttt{YelpChi}:}}\par
+  \vspace{0.35em}
+  \begin{tikzpicture}[
+    node distance=0.25cm,
+    inp/.style={rectangle, rounded corners=3.5pt, draw=deepNavy, fill=blueBg, thick, minimum height=1.12cm, text width=2.15cm, align=center, font=\scriptsize},
+    lyr/.style={rectangle, rounded corners=3.5pt, draw=forestGreen, fill=greenBg, thick, minimum height=1.12cm, text width=2.65cm, align=center, font=\scriptsize},
+    cls/.style={rectangle, rounded corners=3.5pt, draw=accentBlue, fill=skyBg, thick, minimum height=1.12cm, text width=2.25cm, align=center, font=\scriptsize},
+    dec/.style={rectangle, rounded corners=3.5pt, draw=crimson, fill=redBg, thick, minimum height=1.12cm, text width=1.95cm, align=center, font=\scriptsize},
+    arr/.style={-{Stealth[length=4.5pt]}, thick, draw=deepNavy}
+  ]
+    \node[inp] (in) {\textbf{Đầu vào cục bộ}\\Lấy mẫu \texttt{[15, 10]}\\$\mathbf{x}_i \in \mathbb{R}^{32}$};
+    \node[lyr, right=of in] (l1) {\textbf{Tầng 1 (4 đầu chú ý)}\\$4 \times 16 = 64$ chiều\\Chuẩn hóa lô + \texttt{ELU} + Tắt 20\%};
+    \node[lyr, right=of l1] (l2) {\textbf{Tầng 2 (1 đầu chú ý)}\\Lan truyền bậc 2 ($64 \to 64$)\\Chuẩn hóa lô + \texttt{ELU}};
+    \node[cls, right=of l2] (hd) {\textbf{Phân loại tuyến tính}\\Tuyến tính ($64 \to 2$)\\+ \texttt{Softmax} $\to \hat{p}_i$};
+    \node[dec, right=of hd] (out) {\textbf{Phân ngưỡng $\tau^*$}\\$\hat{p}_i \ge \tau^*$\\$\Rightarrow$ Gian lận};
+
+    \draw[arr] (in) -- (l1);
+    \draw[arr] (l1) -- (l2);
+    \draw[arr] (l2) -- (hd);
+    \draw[arr] (hd) -- (out);
+  \end{tikzpicture}
+
+  \vspace{0.35em}
+  \scriptsize\muted{Thiết lập đối xứng: cả hai mô hình dùng cùng cấu trúc và đúng \pos{6.914 tham số} (\texttt{GATv2} chia sẻ trọng số $\mathbf{W}_l = \mathbf{W}_r$) để đánh giá công bằng.}
+\end{frame}
